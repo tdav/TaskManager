@@ -1,0 +1,31 @@
+using System.Diagnostics;
+using Avalonia;
+
+namespace TaskManager.App;
+
+public static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        // Classic Windows 7 Task Manager "fail and bail" design (PDF pp. 1-2):
+        // Run at High scheduling priority so UI preempts runaway Normal-priority processes.
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            current.PriorityClass = ProcessPriorityClass.High;
+        }
+        catch
+        {
+            // Non-root Unix environments without CAP_SYS_NICE continue at normal priority
+        }
+
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    public static AppBuilder BuildAvaloniaApp()
+        => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
+}

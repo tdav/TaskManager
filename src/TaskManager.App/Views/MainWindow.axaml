@@ -1,0 +1,634 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TaskManager.App.ViewModels"
+        xmlns:ctrl="using:TaskManager.App.Controls"
+        xmlns:loc="using:TaskManager.Core.Localization"
+        xmlns:models="using:TaskManager.Core.Models"
+        x:Class="TaskManager.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Topmost="{Binding AlwaysOnTop}"
+        Width="760"
+        Height="600"
+        MinWidth="320"
+        MinHeight="240"
+        x:Name="RootWindow">
+
+    <DockPanel x:Name="OuterFrameDock" Background="#F0F0F0">
+
+        <!-- 1. Context-Sensitive Top Menu Bar (hidden in Tiny Footprint Mode) -->
+        <Menu DockPanel.Dock="Top"
+              Classes="win7menu"
+              x:Name="TopMenuBar"
+              IsVisible="{Binding IsNormalChromeVisible}">
+            <!-- Файл / File -->
+            <MenuItem Header="{Binding [Menu_File], Source={x:Static loc:Localizer.Instance}}">
+                <MenuItem x:Name="MenuNewTaskItem"
+                          Header="{Binding [Menu_File_NewTask], Source={x:Static loc:Localizer.Instance}}" />
+                <Separator />
+                <MenuItem Header="{Binding [Menu_File_Exit], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding ExitApplicationCommand}" />
+            </MenuItem>
+
+            <!-- Параметры / Options -->
+            <MenuItem Header="{Binding [Menu_Options], Source={x:Static loc:Localizer.Instance}}">
+                <MenuItem Header="{Binding [Menu_Options_AlwaysOnTop], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
+                <MenuItem Header="{Binding [Menu_Options_MinimizeOnUse], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding MinimizeOnUse, Mode=TwoWay}" />
+                <MenuItem Header="{Binding [Menu_Options_HideWhenMinimized], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding HideWhenMinimized, Mode=TwoWay}" />
+                <MenuItem Header="{Binding [Menu_Options_Show16Bit], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding Show16BitTasks, Mode=TwoWay}"
+                          IsVisible="{Binding IsProcessesTab}" />
+                <Separator IsVisible="{Binding IsNetworkingTab}" />
+                <MenuItem Header="{Binding [Menu_Options_TabAlwaysActive], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding NetworkTabAlwaysActive, Mode=TwoWay}"
+                          IsVisible="{Binding IsNetworkingTab}" />
+                <MenuItem Header="{Binding [Menu_Options_ShowCumulative], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding NetworkShowCumulativeData, Mode=TwoWay}"
+                          IsVisible="{Binding IsNetworkingTab}" />
+                <MenuItem Header="{Binding [Menu_Options_ResetNetwork], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding ResetNetworkStatsCommand}"
+                          IsVisible="{Binding IsNetworkingTab}" />
+                <Separator />
+                <MenuItem Header="{Binding [Menu_Options_UxPlus], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding UxPlusEnabled, Mode=TwoWay}" />
+            </MenuItem>
+
+            <!-- Вид / View -->
+            <MenuItem Header="{Binding [Menu_View], Source={x:Static loc:Localizer.Instance}}">
+                <MenuItem Header="{Binding [Menu_View_RefreshNow], Source={x:Static loc:Localizer.Instance}}"
+                          InputGesture="F5"
+                          Command="{Binding RefreshNowCommand}" />
+                <MenuItem Header="{Binding [Menu_View_UpdateSpeed], Source={x:Static loc:Localizer.Instance}}">
+                    <MenuItem x:Name="MenuSpeedHigh"
+                              Header="{Binding [Menu_View_Speed_High], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsSpeedHigh, Mode=OneWay}" />
+                    <MenuItem x:Name="MenuSpeedNormal"
+                              Header="{Binding [Menu_View_Speed_Normal], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsSpeedNormal, Mode=OneWay}" />
+                    <MenuItem x:Name="MenuSpeedLow"
+                              Header="{Binding [Menu_View_Speed_Low], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsSpeedLow, Mode=OneWay}" />
+                    <MenuItem x:Name="MenuSpeedPaused"
+                              Header="{Binding [Menu_View_Speed_Paused], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsSpeedPaused, Mode=OneWay}" />
+                </MenuItem>
+
+                <Separator IsVisible="{Binding CanSelectColumns}" />
+                <MenuItem Header="{Binding [Menu_View_SelectColumns], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding OpenSelectColumnsCommand}"
+                          IsVisible="{Binding CanSelectColumns}" />
+
+                <Separator IsVisible="{Binding IsPerformanceTab}" />
+                <MenuItem Header="{Binding [Menu_View_CpuHistory], Source={x:Static loc:Localizer.Instance}}"
+                          IsVisible="{Binding IsPerformanceTab}">
+                    <MenuItem x:Name="MenuCpuAllInOne"
+                              Header="{Binding [Menu_View_CpuHistory_AllInOne], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsCpuHistoryAllInOne, Mode=OneWay}" />
+                    <MenuItem x:Name="MenuCpuPerCore"
+                              Header="{Binding [Menu_View_CpuHistory_PerCore], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding CpuHistoryPerCore, Mode=OneWay}" />
+                </MenuItem>
+                <MenuItem Header="{Binding [Menu_View_ShowKernelTimes], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding ShowKernelTimes, Mode=TwoWay}"
+                          IsVisible="{Binding IsPerformanceTab}" />
+
+                <Separator IsVisible="{Binding IsNetworkingTab}" />
+                <MenuItem Header="{Binding [Menu_View_NetworkHistory], Source={x:Static loc:Localizer.Instance}}"
+                          IsVisible="{Binding IsNetworkingTab}">
+                    <MenuItem Header="{Binding [Menu_View_Net_BytesSent], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding NetworkShowBytesSent, Mode=TwoWay}" />
+                    <MenuItem Header="{Binding [Menu_View_Net_BytesReceived], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding NetworkShowBytesReceived, Mode=TwoWay}" />
+                    <MenuItem Header="{Binding [Menu_View_Net_BytesTotal], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding NetworkShowBytesTotal, Mode=TwoWay}" />
+                </MenuItem>
+
+                <Separator />
+                <MenuItem Header="{Binding [Menu_View_Language], Source={x:Static loc:Localizer.Instance}}">
+                    <MenuItem Header="Русский" Command="{Binding SetLanguageCommand}" CommandParameter="ru" />
+                    <MenuItem Header="English" Command="{Binding SetLanguageCommand}" CommandParameter="en" />
+                </MenuItem>
+            </MenuItem>
+
+            <!-- Окна / Windows (STRICTLY visible ONLY on Applications tab — PDF p. 5 & 10) -->
+            <MenuItem x:Name="WindowsTopMenu"
+                      Header="{Binding [Menu_Windows], Source={x:Static loc:Localizer.Instance}}"
+                      IsVisible="{Binding IsApplicationsTab}">
+                <MenuItem x:Name="MenuWinTileHoriz" Header="{Binding [Menu_Windows_TileHoriz], Source={x:Static loc:Localizer.Instance}}" />
+                <MenuItem x:Name="MenuWinTileVert" Header="{Binding [Menu_Windows_TileVert], Source={x:Static loc:Localizer.Instance}}" />
+                <MenuItem x:Name="MenuWinMinimize" Header="{Binding [Menu_Windows_Minimize], Source={x:Static loc:Localizer.Instance}}" />
+                <MenuItem x:Name="MenuWinMaximize" Header="{Binding [Menu_Windows_Maximize], Source={x:Static loc:Localizer.Instance}}" />
+                <MenuItem x:Name="MenuWinCascade" Header="{Binding [Menu_Windows_Cascade], Source={x:Static loc:Localizer.Instance}}" />
+                <Separator />
+                <MenuItem Header="{Binding [Menu_Windows_BringToFront], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding BringApplicationToFrontCommand}" />
+            </MenuItem>
+
+            <!-- Справка / Help -->
+            <MenuItem Header="{Binding [Menu_Help], Source={x:Static loc:Localizer.Instance}}">
+                <MenuItem Header="{Binding [Menu_Help_Topics], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding OpenHelpTopicsCommand}" />
+                <MenuItem Header="{Binding [Menu_Help_ResetDefaults], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding ResetFactorySettingsCommand}" />
+                <Separator />
+                <MenuItem Header="{Binding [Menu_Help_About], Source={x:Static loc:Localizer.Instance}}"
+                          Command="{Binding OpenAboutDialogCommand}" />
+            </MenuItem>
+        </Menu>
+
+        <!-- 2. Persistent Bottom Status Bar (Processes | CPU Usage | Physical Memory — PDF p. 5) -->
+        <Border DockPanel.Dock="Bottom"
+                x:Name="BottomStatusBar"
+                IsVisible="{Binding IsNormalChromeVisible}"
+                Background="#F1F1F1"
+                BorderBrush="#C8C8C8"
+                BorderThickness="0,1,0,0"
+                Height="23">
+            <Grid ColumnDefinitions="180,170,*">
+                <Border Grid.Column="0" Classes="win7statuscell">
+                    <TextBlock Text="{Binding StatusProcessesText}" VerticalAlignment="Center" />
+                </Border>
+                <Border Grid.Column="1" Classes="win7statuscell">
+                    <TextBlock Text="{Binding StatusCpuText}" VerticalAlignment="Center" />
+                </Border>
+                <Border Grid.Column="2" Padding="8,2">
+                    <TextBlock Text="{Binding StatusMemoryText}" VerticalAlignment="Center" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Subtle Tiny Footprint restore hint strip -->
+        <Border DockPanel.Dock="Bottom"
+                IsVisible="{Binding IsTinyFootprintMode}"
+                Background="#002200"
+                Padding="6,2">
+            <TextBlock Text="{Binding NotificationBanner}"
+                       Foreground="#90FF90"
+                       FontSize="10.5"
+                       TextTrimming="CharacterEllipsis" />
+        </Border>
+
+        <!-- 3. 6 Classic Windows 7 Tabs -->
+        <TabControl x:Name="MainTabs"
+                    Classes="win7tabs"
+                    SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+
+            <!-- TAB 1: Приложения / Applications -->
+            <TabItem Header="{Binding [Tab_Applications], Source={x:Static loc:Localizer.Instance}}"
+                     IsVisible="{Binding IsNormalChromeVisible}">
+                <DockPanel Background="#FFFFFF" Margin="4">
+                    <StackPanel DockPanel.Dock="Bottom"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Spacing="8"
+                                Margin="0,8,0,2"
+                                IsVisible="{Binding IsNormalChromeVisible}">
+                        <Button Classes="win7btn"
+                                Content="{Binding [App_Btn_EndTask], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding EndApplicationTaskCommand}" />
+                        <Button Classes="win7btn"
+                                Content="{Binding [App_Btn_SwitchTo], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding SwitchToApplicationCommand}" />
+                        <Button Classes="win7btn"
+                                x:Name="AppNewTaskButton"
+                                Content="{Binding [App_Btn_NewTask], Source={x:Static loc:Localizer.Instance}}" />
+                    </StackPanel>
+
+                    <DataGrid x:Name="ApplicationsGrid"
+                              Classes="win7grid"
+                              ItemsSource="{Binding Applications}"
+                              SelectedItem="{Binding SelectedApplication, Mode=TwoWay}"
+                              IsReadOnly="True"
+                              AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding [App_Col_Task], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding TaskTitle}"
+                                                Width="*" />
+                            <DataGridTextColumn Header="{Binding [App_Col_Status], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding StatusText}"
+                                                Width="140" />
+                        </DataGrid.Columns>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{Binding [App_Btn_SwitchTo], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding SwitchToApplicationCommand}" />
+                                <MenuItem Header="{Binding [Menu_Windows_BringToFront], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding BringApplicationToFrontCommand}" />
+                                <Separator />
+                                <MenuItem x:Name="CtxAppMinimize" Header="{Binding [Menu_Windows_Minimize], Source={x:Static loc:Localizer.Instance}}" />
+                                <MenuItem x:Name="CtxAppMaximize" Header="{Binding [Menu_Windows_Maximize], Source={x:Static loc:Localizer.Instance}}" />
+                                <MenuItem x:Name="CtxAppCascade" Header="{Binding [Menu_Windows_Cascade], Source={x:Static loc:Localizer.Instance}}" />
+                                <MenuItem x:Name="CtxAppTileHoriz" Header="{Binding [Menu_Windows_TileHoriz], Source={x:Static loc:Localizer.Instance}}" />
+                                <MenuItem x:Name="CtxAppTileVert" Header="{Binding [Menu_Windows_TileVert], Source={x:Static loc:Localizer.Instance}}" />
+                                <Separator />
+                                <MenuItem Header="{Binding [App_Btn_EndTask], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding EndApplicationTaskCommand}" />
+                                <MenuItem Header="{Binding [App_Ctx_GoToProcess], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding GoToApplicationProcessCommand}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- TAB 2: Процессы / Processes (All 31 Columns + 9 Context Menu Actions) -->
+            <TabItem Header="{Binding [Tab_Processes], Source={x:Static loc:Localizer.Instance}}"
+                     IsVisible="{Binding IsNormalChromeVisible}">
+                <DockPanel Background="#FFFFFF" Margin="4">
+                    <!-- Optional UX+ Search bar -->
+                    <TextBox DockPanel.Dock="Top"
+                             x:Name="ProcessFilterBox"
+                             IsVisible="{Binding UxPlusEnabled}"
+                             Text="{Binding ProcessSearchQuery, Mode=TwoWay}"
+                             PlaceholderText="{Binding [Proc_FilterPlaceholder], Source={x:Static loc:Localizer.Instance}}"
+                             Margin="0,0,0,6"
+                             MinHeight="24"
+                             FontSize="12" />
+
+                    <Grid DockPanel.Dock="Bottom"
+                          ColumnDefinitions="*,Auto"
+                          Margin="0,8,0,2"
+                          IsVisible="{Binding IsNormalChromeVisible}">
+                        <CheckBox Grid.Column="0"
+                                  IsChecked="{Binding ShowAllUsersProcesses, Mode=TwoWay}"
+                                  Content="{Binding [Proc_ShowAllUsers], Source={x:Static loc:Localizer.Instance}}"
+                                  VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Classes="win7btn"
+                                x:Name="EndProcessButton"
+                                Content="{Binding [Proc_EndProcess], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding EndSelectedProcessCommand}" />
+                    </Grid>
+
+                    <DataGrid x:Name="ProcessesGrid"
+                              Classes="win7grid"
+                              ItemsSource="{Binding FilteredProcesses}"
+                              SelectedItem="{Binding SelectedProcess, Mode=TwoWay}"
+                              IsReadOnly="True"
+                              AutoGenerateColumns="False">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{Binding [Proc_Ctx_OpenFileLocation], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding OpenProcessFileLocationCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding [Proc_Ctx_EndProcess], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding EndSelectedProcessCommand}" />
+                                <MenuItem Header="{Binding [Proc_Ctx_EndProcessTree], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding EndSelectedProcessTreeCommand}" />
+                                <MenuItem Header="{Binding [Proc_Ctx_SetPriority], Source={x:Static loc:Localizer.Instance}}">
+                                    <MenuItem x:Name="CtxPrioRealtime" Header="{Binding [Prio_Realtime], Source={x:Static loc:Localizer.Instance}}" />
+                                    <MenuItem x:Name="CtxPrioHigh" Header="{Binding [Prio_High], Source={x:Static loc:Localizer.Instance}}" />
+                                    <MenuItem x:Name="CtxPrioAboveNormal" Header="{Binding [Prio_AboveNormal], Source={x:Static loc:Localizer.Instance}}" />
+                                    <MenuItem x:Name="CtxPrioNormal" Header="{Binding [Prio_Normal], Source={x:Static loc:Localizer.Instance}}" />
+                                    <MenuItem x:Name="CtxPrioBelowNormal" Header="{Binding [Prio_BelowNormal], Source={x:Static loc:Localizer.Instance}}" />
+                                    <MenuItem x:Name="CtxPrioLow" Header="{Binding [Prio_Low], Source={x:Static loc:Localizer.Instance}}" />
+                                </MenuItem>
+                                <MenuItem Header="{Binding [Proc_Ctx_SetAffinity], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding OpenSetAffinityCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding [Proc_Ctx_CreateDump], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding CreateProcessDumpCommand}" />
+                                <MenuItem Header="{Binding [Proc_Ctx_UacVirtualization], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding ToggleProcessUacVirtualizationCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding [Proc_Ctx_Properties], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding OpenProcessPropertiesCommand}" />
+                                <MenuItem Header="{Binding [Proc_Ctx_GoToServices], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding GoToProcessServicesCommand}" />
+                                <MenuItem Header="{Binding [Proc_Ctx_SearchOnline], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding SearchProcessOnlineCommand}"
+                                          IsVisible="{Binding UxPlusEnabled}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- TAB 3: Службы / Services (5 Columns + SCM / systemd / launchd integration) -->
+            <TabItem Header="{Binding [Tab_Services], Source={x:Static loc:Localizer.Instance}}"
+                     IsVisible="{Binding IsNormalChromeVisible}">
+                <DockPanel Background="#FFFFFF" Margin="4">
+                    <StackPanel DockPanel.Dock="Bottom"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,8,0,2"
+                                IsVisible="{Binding IsNormalChromeVisible}">
+                        <Button Classes="win7btn"
+                                Content="{Binding [Svc_Btn_OpenServices], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding OpenNativeServicesCommand}" />
+                    </StackPanel>
+
+                    <DataGrid x:Name="ServicesGrid"
+                              Classes="win7grid"
+                              ItemsSource="{Binding Services}"
+                              SelectedItem="{Binding SelectedService, Mode=TwoWay}"
+                              IsReadOnly="True"
+                              AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding [Svc_Col_Name], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding Name}"
+                                                Width="160" />
+                            <DataGridTextColumn Header="{Binding [Svc_Col_Pid], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding PidText}"
+                                                Width="120" />
+                            <DataGridTextColumn Header="{Binding [Svc_Col_Description], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding Description}"
+                                                Width="*" />
+                            <DataGridTextColumn Header="{Binding [Svc_Col_Status], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding StatusText}"
+                                                Width="115" />
+                            <DataGridTextColumn Header="{Binding [Svc_Col_Group], Source={x:Static loc:Localizer.Instance}}"
+                                                Binding="{Binding Group}"
+                                                Width="130" />
+                        </DataGrid.Columns>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{Binding [Svc_Ctx_Start], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding StartSelectedServiceCommand}" />
+                                <MenuItem Header="{Binding [Svc_Ctx_Stop], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding StopSelectedServiceCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding [Svc_Ctx_GoToProcess], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding GoToServiceProcessCommand}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- TAB 4: Быстродействие / Performance (Oscilloscopes + 11 Counters + Resource Monitor) -->
+            <TabItem Header="{Binding [Tab_Performance], Source={x:Static loc:Localizer.Instance}}"
+                     IsVisible="{Binding IsNormalChromeVisible}">
+                <Grid x:Name="PerformanceRootGrid"
+                      Background="#FFFFFF"
+                      Margin="4"
+                      RowDefinitions="*,*,Auto,Auto">
+
+                    <!-- Row 0: CPU Meter & CPU Usage History (Single or Per-Core Grid) -->
+                    <Grid Grid.Row="0" ColumnDefinitions="108,*" Margin="0,0,0,6">
+                        <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="{Binding [Perf_CpuUsage], Source={x:Static loc:Localizer.Instance}}"
+                                           Margin="0,0,0,4"
+                                           TextTrimming="CharacterEllipsis" />
+                                <ctrl:VerticalBarMeterControl ValuePercent="{Binding CpuUsagePercent}"
+                                                              SecondaryPercent="{Binding KernelUsagePercent}"
+                                                              ShowSecondary="{Binding ShowKernelTimes}"
+                                                              DisplayText="{Binding CpuMeterText}" />
+                            </DockPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Classes="win7group">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="{Binding [Perf_CpuHistory], Source={x:Static loc:Localizer.Instance}}"
+                                           Margin="0,0,0,4" />
+                                <Panel>
+                                    <!-- Single combined CPU graph -->
+                                    <ctrl:OscilloscopeGraphControl IsVisible="{Binding IsCpuHistoryAllInOne}"
+                                                                   PrimaryValues="{Binding CpuTotalHistory}"
+                                                                   SecondaryValues="{Binding CpuKernelHistory}"
+                                                                   ShowPrimary="True"
+                                                                   ShowSecondary="{Binding ShowKernelTimes}"
+                                                                   GridOffset="{Binding GridScrollOffset}" />
+
+                                    <!-- Multi-core CPU graphs (supports >64 logical CPUs) -->
+                                    <ItemsControl IsVisible="{Binding CpuHistoryPerCore}"
+                                                  ItemsSource="{Binding PerCoreGraphs}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CoreGraphItemViewModel">
+                                                <ctrl:OscilloscopeGraphControl Margin="1"
+                                                                               PrimaryValues="{Binding TotalHistory}"
+                                                                               SecondaryValues="{Binding KernelHistory}"
+                                                                               ShowPrimary="True"
+                                                                               ShowSecondary="{Binding ShowKernelTimes}"
+                                                                               OverlayLabel="{Binding Label}"
+                                                                               GridOffset="{Binding GridOffset}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Panel>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Row 1: Physical Memory Meter & Physical Memory Usage History -->
+                    <Grid Grid.Row="1" ColumnDefinitions="108,*" Margin="0,0,0,6">
+                        <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="{Binding [Perf_MemUsage], Source={x:Static loc:Localizer.Instance}}"
+                                           Margin="0,0,0,4" />
+                                <ctrl:VerticalBarMeterControl ValuePercent="{Binding MemoryUsedPercent}"
+                                                              DisplayText="{Binding MemoryMeterText}" />
+                            </DockPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Classes="win7group">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="{Binding [Perf_MemHistory], Source={x:Static loc:Localizer.Instance}}"
+                                           Margin="0,0,0,4" />
+                                <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding MemoryPercentHistory}"
+                                                               ShowPrimary="True"
+                                                               GridOffset="{Binding GridScrollOffset}" />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Row 2: Three Classic Windows 7 Metric GroupBoxes (All 11 Indicators — PDF pp. 27-29) -->
+                    <Grid Grid.Row="2"
+                          ColumnDefinitions="*,*,*"
+                          Margin="0,0,0,6"
+                          IsVisible="{Binding IsNormalChromeVisible}">
+
+                        <!-- Block 1: Физическая память (МБ) — Total, Cached, Available (New in Win7!), Free -->
+                        <Border Grid.Column="0" Classes="win7group" Margin="0,0,4,0">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding [Perf_PhysicalMemGroup], Source={x:Static loc:Localizer.Instance}}"
+                                           FontWeight="SemiBold" Margin="0,0,0,3" />
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Total], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PhysTotalMb}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_Cached], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PhysCachedMb}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding [Perf_Available], Source={x:Static loc:Localizer.Instance}}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PhysAvailableMb}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Perf_Free], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PhysFreeMb}" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Block 2: Память ядра (МБ) — Paged, Nonpaged -->
+                        <Border Grid.Column="1" Classes="win7group" Margin="2,0,2,0">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding [Perf_KernelMemGroup], Source={x:Static loc:Localizer.Instance}}"
+                                           FontWeight="SemiBold" Margin="0,0,0,3" />
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Paged], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding KernelPagedMb}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_NonPaged], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding KernelNonPagedMb}" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Block 3: Система — Handles, Threads, Processes, Up Time, Commit (MB) -->
+                        <Border Grid.Column="2" Classes="win7group" Margin="4,0,0,0">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding [Perf_SystemGroup], Source={x:Static loc:Localizer.Instance}}"
+                                           FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Handles], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SysHandles}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_Threads], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SysThreads}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding [Perf_Processes], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SysProcesses}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Perf_UpTime], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SysUpTime}" HorizontalAlignment="Right" />
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding [Perf_Commit], Source={x:Static loc:Localizer.Instance}}" />
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SysCommitText}" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Row 3: Resource Monitor Button -->
+                    <StackPanel Grid.Row="3"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                IsVisible="{Binding IsNormalChromeVisible}">
+                        <Button Classes="win7btn"
+                                x:Name="ResourceMonitorButton"
+                                Content="{Binding [Perf_Btn_ResMon], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding OpenResourceMonitorCommand}"
+                                Padding="14,2" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 5: Сеть / Networking (Per-Adapter Oscilloscopes + All 26 Columns) -->
+            <TabItem Header="{Binding [Tab_Networking], Source={x:Static loc:Localizer.Instance}}"
+                     IsVisible="{Binding IsNormalChromeVisible}">
+                <Grid Background="#FFFFFF" Margin="4" RowDefinitions="1.3*,*">
+                    <Border Grid.Row="0" Classes="win7group" Margin="0,0,0,6">
+                        <ScrollViewer>
+                            <ItemsControl ItemsSource="{Binding AdapterGraphs}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:NetworkAdapterGraphViewModel">
+                                        <DockPanel Height="135" Margin="0,0,0,6">
+                                            <TextBlock DockPanel.Dock="Top"
+                                                       Text="{Binding HeaderTitle}"
+                                                       Margin="0,0,0,3"
+                                                       FontWeight="SemiBold" />
+                                            <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding TotalSeries}"
+                                                                           SecondaryValues="{Binding SentSeries}"
+                                                                           TertiaryValues="{Binding ReceivedSeries}"
+                                                                           ShowPrimary="{Binding ShowTotal}"
+                                                                           ShowSecondary="{Binding ShowSent}"
+                                                                           ShowTertiary="{Binding ShowReceived}"
+                                                                           AutoScale="{Binding AutoScale}"
+                                                                           ScaleBadge="{Binding ScaleBadge}"
+                                                                           GridOffset="{Binding GridOffset}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+
+                    <DataGrid Grid.Row="1"
+                              x:Name="NetworkingGrid"
+                              Classes="win7grid"
+                              ItemsSource="{Binding NetworkAdapters}"
+                              SelectedItem="{Binding SelectedNetworkAdapter, Mode=TwoWay}"
+                              IsReadOnly="True"
+                              AutoGenerateColumns="False" />
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 6: Пользователи / Users (Sessions + 5 Admin Commands) -->
+            <TabItem Header="{Binding [Tab_Users], Source={x:Static loc:Localizer.Instance}}"
+                     IsVisible="{Binding IsNormalChromeVisible}">
+                <DockPanel Background="#FFFFFF" Margin="4">
+                    <StackPanel DockPanel.Dock="Bottom"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Spacing="8"
+                                Margin="0,8,0,2"
+                                IsVisible="{Binding IsNormalChromeVisible}">
+                        <Button Classes="win7btn"
+                                Content="{Binding [User_Btn_Disconnect], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding DisconnectUserCommand}" />
+                        <Button Classes="win7btn"
+                                Content="{Binding [User_Btn_Logoff], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding LogoffUserCommand}" />
+                        <Button Classes="win7btn"
+                                Content="{Binding [User_Btn_SendMessage], Source={x:Static loc:Localizer.Instance}}"
+                                Command="{Binding SendUserMessageCommand}" />
+                    </StackPanel>
+
+                    <DataGrid x:Name="UsersGrid"
+                              Classes="win7grid"
+                              ItemsSource="{Binding Users}"
+                              SelectedItem="{Binding SelectedUser, Mode=TwoWay}"
+                              IsReadOnly="True"
+                              AutoGenerateColumns="False">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{Binding [User_Ctx_Connect], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding ConnectUserCommand}" />
+                                <MenuItem Header="{Binding [User_Btn_Disconnect], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding DisconnectUserCommand}" />
+                                <MenuItem Header="{Binding [User_Btn_Logoff], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding LogoffUserCommand}" />
+                                <MenuItem Header="{Binding [User_Btn_SendMessage], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding SendUserMessageCommand}" />
+                                <Separator />
+                                <MenuItem Header="{Binding [User_Ctx_RemoteControl], Source={x:Static loc:Localizer.Instance}}"
+                                          Command="{Binding RemoteControlUserCommand}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+        </TabControl>
+    </DockPanel>
+</Window>

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Avalonia App Builder"
+  short_description: "Build Avalonia apps with strict MVVM conventions."
+  default_prompt: "Build, refactor, or debug Avalonia application code and .axaml views with compiled bindings, explicit x:DataType scopes, ViewLocator naming, MVVM Toolkit partial ObservableProperty usage, ThemeDictionaries, and project member-ordering conventions."
