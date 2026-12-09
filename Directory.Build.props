@@ -7,5 +7,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <AvaloniaVersion>12.2.1</AvaloniaVersion>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 </Project>

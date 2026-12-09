@@ -3,6 +3,176 @@
              x:Class="TaskManager.App.App"
              RequestedThemeVariant="Light">
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- Light Mode: Authentic Windows 7 Aero Neutral Palette -->
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="WindowBgBrush" Color="#F0F0F0" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#111111" />
+                    <SolidColorBrush x:Key="TextHeaderBrush" Color="#1E232A" />
+                    <SolidColorBrush x:Key="TextStrongBrush" Color="#0F172A" />
+
+                    <LinearGradientBrush x:Key="MenuBgBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#FEFEFF" />
+                        <GradientStop Offset="0.5" Color="#EEF2F9" />
+                        <GradientStop Offset="1" Color="#E1E7F2" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="MenuBorderBrush" Color="#B6BCCC" />
+
+                    <SolidColorBrush x:Key="Win7TabContourBrush" Color="#898C95" />
+                    <SolidColorBrush x:Key="Win7TabHoverContourBrush" Color="#3C7FB1" />
+                    <SolidColorBrush x:Key="Win7TabActiveHeaderBrush" Color="#FFFFFF" />
+
+                    <LinearGradientBrush x:Key="Win7TabInactiveHeaderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#F6F7FA" />
+                        <GradientStop Offset="0.52" Color="#ECEEF3" />
+                        <GradientStop Offset="1" Color="#E2E5EC" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="Win7TabHoverHeaderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#F2F9FE" />
+                        <GradientStop Offset="0.5" Color="#E3F2FD" />
+                        <GradientStop Offset="1" Color="#CFE9FA" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="Win7TabContentSurfaceBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#FFFFFF" />
+                        <GradientStop Offset="0.28" Color="#FFFFFF" />
+                        <GradientStop Offset="0.72" Color="#FAFBFD" />
+                        <GradientStop Offset="1" Color="#F3F5F9" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="BtnNormalBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#F4F4F4" />
+                        <GradientStop Offset="0.5" Color="#EAEAEA" />
+                        <GradientStop Offset="0.51" Color="#DCDCDC" />
+                        <GradientStop Offset="1" Color="#CFCFCF" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="BtnBorderBrush" Color="#707070" />
+
+                    <LinearGradientBrush x:Key="BtnHoverBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#EAF6FD" />
+                        <GradientStop Offset="0.5" Color="#D9F0FC" />
+                        <GradientStop Offset="0.51" Color="#BEE6FD" />
+                        <GradientStop Offset="1" Color="#A7D9F5" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="BtnHoverBorderBrush" Color="#3C7FB1" />
+
+                    <SolidColorBrush x:Key="GridBgBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GridBorderBrush" Color="#828790" />
+
+                    <LinearGradientBrush x:Key="Win7HeaderNormalBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#FFFFFF" />
+                        <GradientStop Offset="0.6" Color="#F3F4F6" />
+                        <GradientStop Offset="1" Color="#E6E8EC" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="Win7HeaderHoverBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#F4FAFE" />
+                        <GradientStop Offset="0.6" Color="#E6F4FD" />
+                        <GradientStop Offset="1" Color="#D3ECFA" />
+                    </LinearGradientBrush>
+
+                    <SolidColorBrush x:Key="HeaderBorderBrush" Color="#D5D5D5" />
+                    <SolidColorBrush x:Key="HeaderSortIconBrush" Color="#4A5568" />
+                    <SolidColorBrush x:Key="GridRowHoverBrush" Color="#F2F3F5" />
+                    <SolidColorBrush x:Key="GridRowSelectedBrush" Color="#E2E4E7" />
+                    <SolidColorBrush x:Key="GridRowSelectedHoverBrush" Color="#D8DBE0" />
+
+                    <SolidColorBrush x:Key="GroupBgBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GroupBorderBrush" Color="#D5DFE5" />
+
+                    <SolidColorBrush x:Key="StatusBarBgBrush" Color="#F1F1F1" />
+                    <SolidColorBrush x:Key="StatusBarBorderBrush" Color="#C8C8C8" />
+                    <SolidColorBrush x:Key="StatusCellSeparatorBrush" Color="#D7D7D7" />
+                </ResourceDictionary>
+
+                <!-- Dark Mode: Cohesive Slate-Charcoal Desktop Monitoring Palette -->
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="WindowBgBrush" Color="#181A1F" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6EAF0" />
+                    <SolidColorBrush x:Key="TextHeaderBrush" Color="#DCE2EC" />
+                    <SolidColorBrush x:Key="TextStrongBrush" Color="#F3F6FA" />
+
+                    <LinearGradientBrush x:Key="MenuBgBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#252932" />
+                        <GradientStop Offset="0.5" Color="#20242C" />
+                        <GradientStop Offset="1" Color="#1C1F27" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="MenuBorderBrush" Color="#343946" />
+
+                    <SolidColorBrush x:Key="Win7TabContourBrush" Color="#3E4452" />
+                    <SolidColorBrush x:Key="Win7TabHoverContourBrush" Color="#5B8FD9" />
+                    <SolidColorBrush x:Key="Win7TabActiveHeaderBrush" Color="#252932" />
+
+                    <LinearGradientBrush x:Key="Win7TabInactiveHeaderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#1E2128" />
+                        <GradientStop Offset="0.52" Color="#1A1D23" />
+                        <GradientStop Offset="1" Color="#16191E" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="Win7TabHoverHeaderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#2B3240" />
+                        <GradientStop Offset="0.5" Color="#252C38" />
+                        <GradientStop Offset="1" Color="#202632" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="Win7TabContentSurfaceBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#252932" />
+                        <GradientStop Offset="0.28" Color="#252932" />
+                        <GradientStop Offset="0.72" Color="#22262F" />
+                        <GradientStop Offset="1" Color="#1E2129" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="BtnNormalBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#323744" />
+                        <GradientStop Offset="0.5" Color="#2D323E" />
+                        <GradientStop Offset="0.51" Color="#282C37" />
+                        <GradientStop Offset="1" Color="#242832" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="BtnBorderBrush" Color="#4B5263" />
+
+                    <LinearGradientBrush x:Key="BtnHoverBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#3D4658" />
+                        <GradientStop Offset="0.5" Color="#363F50" />
+                        <GradientStop Offset="0.51" Color="#2F3848" />
+                        <GradientStop Offset="1" Color="#2B3342" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="BtnHoverBorderBrush" Color="#6395DB" />
+
+                    <SolidColorBrush x:Key="GridBgBrush" Color="#1B1E25" />
+                    <SolidColorBrush x:Key="GridBorderBrush" Color="#3A404E" />
+
+                    <LinearGradientBrush x:Key="Win7HeaderNormalBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#2B303B" />
+                        <GradientStop Offset="0.6" Color="#252933" />
+                        <GradientStop Offset="1" Color="#20242D" />
+                    </LinearGradientBrush>
+
+                    <LinearGradientBrush x:Key="Win7HeaderHoverBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#343B49" />
+                        <GradientStop Offset="0.6" Color="#2E3442" />
+                        <GradientStop Offset="1" Color="#282E3A" />
+                    </LinearGradientBrush>
+
+                    <SolidColorBrush x:Key="HeaderBorderBrush" Color="#383E4C" />
+                    <SolidColorBrush x:Key="HeaderSortIconBrush" Color="#BAC2CF" />
+                    <SolidColorBrush x:Key="GridRowHoverBrush" Color="#262A34" />
+                    <SolidColorBrush x:Key="GridRowSelectedBrush" Color="#343946" />
+                    <SolidColorBrush x:Key="GridRowSelectedHoverBrush" Color="#3D4352" />
+
+                    <SolidColorBrush x:Key="GroupBgBrush" Color="#1C1F27" />
+                    <SolidColorBrush x:Key="GroupBorderBrush" Color="#363C49" />
+
+                    <SolidColorBrush x:Key="StatusBarBgBrush" Color="#191C22" />
+                    <SolidColorBrush x:Key="StatusBarBorderBrush" Color="#323744" />
+                    <SolidColorBrush x:Key="StatusCellSeparatorBrush" Color="#323744" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />

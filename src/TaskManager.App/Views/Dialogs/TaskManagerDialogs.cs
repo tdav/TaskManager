@@ -231,9 +231,7 @@ public static class TaskManagerDialogs
                 CreateButtonRow(selectAllBtn, resetBtn, okBtn, cancelBtn),
                 new Border
                 {
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(130, 135, 144)),
-                    BorderThickness = new Thickness(1),
+                    Classes = { "win7group" },
                     Padding = new Thickness(6),
                     Child = new ScrollViewer { Content = twoColGrid }
                 }
@@ -338,9 +336,7 @@ public static class TaskManagerDialogs
                 CreateButtonRow(okBtn, cancelBtn),
                 new Border
                 {
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(130, 135, 144)),
-                    BorderThickness = new Thickness(1),
+                    Classes = { "win7group" },
                     Padding = new Thickness(6),
                     Child = new ScrollViewer { Content = listPanel }
                 }
@@ -402,9 +398,7 @@ public static class TaskManagerDialogs
                 CreateButtonRow(okBtn),
                 new Border
                 {
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(130, 135, 144)),
-                    BorderThickness = new Thickness(1),
+                    Classes = { "win7group" },
                     Padding = new Thickness(8),
                     Child = new ScrollViewer { Content = grid }
                 }
@@ -520,8 +514,7 @@ public static class TaskManagerDialogs
             Width = width,
             Height = height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            CanResize = false,
-            Background = new SolidColorBrush(Color.FromRgb(240, 240, 240))
+            CanResize = false
         };
 
     private static Button MakeWin7Button(string text, bool isDefault = false, bool isCancel = false)

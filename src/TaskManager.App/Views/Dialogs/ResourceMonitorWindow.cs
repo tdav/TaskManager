@@ -38,7 +38,6 @@ public sealed class ResourceMonitorWindow : Window
         Width = 740;
         Height = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.FromRgb(240, 240, 240));
 
         _segmentsControl = new MemorySegmentsBarControl();
 

@@ -15,6 +15,7 @@ public sealed class TaskManagerSettings
     public bool Show16BitTasks { get; set; } = true;
     public bool ShowAllUsersProcesses { get; set; } = false;
     public bool ShowProcessesAsTree { get; set; } = false;
+    public bool IsDarkMode { get; set; } = false;
     public int SchemaVersion { get; set; } = 0;
 
     public bool CpuHistoryPerCore { get; set; } = true;

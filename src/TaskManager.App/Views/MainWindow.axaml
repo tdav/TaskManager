@@ -14,7 +14,7 @@
         MinHeight="240"
         x:Name="RootWindow">
 
-    <DockPanel x:Name="OuterFrameDock" Background="#F0F0F0">
+    <DockPanel x:Name="OuterFrameDock" Background="{DynamicResource WindowBgBrush}">
 
         <!-- 1. Context-Sensitive Top Menu Bar (hidden in Tiny Footprint Mode) -->
         <Menu DockPanel.Dock="Top"
@@ -45,6 +45,10 @@
                           Header="{Binding [Menu_Options_ShowProcessTree], Source={x:Static loc:Localizer.Instance}}"
                           ToggleType="CheckBox"
                           IsChecked="{Binding ShowProcessesAsTree, Mode=TwoWay}" />
+                <MenuItem x:Name="MenuDarkModeToggle"
+                          Header="{Binding [Menu_Options_DarkMode], Source={x:Static loc:Localizer.Instance}}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding IsDarkMode, Mode=TwoWay}" />
                 <MenuItem Header="{Binding [Menu_Options_Show16Bit], Source={x:Static loc:Localizer.Instance}}"
                           ToggleType="CheckBox"
                           IsChecked="{Binding Show16BitTasks, Mode=TwoWay}"
@@ -128,6 +132,20 @@
                 </MenuItem>
 
                 <Separator />
+                <MenuItem Header="{Binding [Menu_View_Theme], Source={x:Static loc:Localizer.Instance}}">
+                    <MenuItem x:Name="MenuThemeLight"
+                              Header="{Binding [Menu_View_Theme_Light], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsLightMode, Mode=OneWay}"
+                              Command="{Binding SetThemeCommand}"
+                              CommandParameter="light" />
+                    <MenuItem x:Name="MenuThemeDark"
+                              Header="{Binding [Menu_View_Theme_Dark], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IsDarkMode, Mode=OneWay}"
+                              Command="{Binding SetThemeCommand}"
+                              CommandParameter="dark" />
+                </MenuItem>
                 <MenuItem Header="{Binding [Menu_View_Language], Source={x:Static loc:Localizer.Instance}}">
                     <MenuItem Header="Русский" Command="{Binding SetLanguageCommand}" CommandParameter="ru" />
                     <MenuItem Header="English" Command="{Binding SetLanguageCommand}" CommandParameter="en" />
@@ -164,8 +182,8 @@
         <Border DockPanel.Dock="Bottom"
                 x:Name="BottomStatusBar"
                 IsVisible="{Binding IsNormalChromeVisible}"
-                Background="#F1F1F1"
-                BorderBrush="#C8C8C8"
+                Background="{DynamicResource StatusBarBgBrush}"
+                BorderBrush="{DynamicResource StatusBarBorderBrush}"
                 BorderThickness="0,1,0,0"
                 Height="23">
             <Grid ColumnDefinitions="180,170,*">

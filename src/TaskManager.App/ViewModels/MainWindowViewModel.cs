@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -77,6 +79,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _uxPlusEnabled;
+
+    private bool isDarkMode;
+
+    public bool IsDarkMode
+    {
+        get => this.isDarkMode;
+        set
+        {
+            if (SetProperty(ref this.isDarkMode, value))
+            {
+                _settings.IsDarkMode = value;
+                OnPropertyChanged(nameof(IsLightMode));
+                ApplyApplicationThemeVariant(value);
+            }
+        }
+    }
+
+    public bool IsLightMode => !IsDarkMode;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSpeedHigh))]
@@ -284,6 +304,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _hideWhenMinimized = _settings.HideWhenMinimized;
         _show16BitTasks = _settings.Show16BitTasks;
         _uxPlusEnabled = _settings.UxPlusEnabled;
+        this.isDarkMode = _settings.IsDarkMode;
+        ApplyApplicationThemeVariant(this.isDarkMode);
         _currentUpdateSpeed = _settings.UpdateSpeed;
         _cpuHistoryPerCore = _settings.CpuHistoryPerCore;
         _showKernelTimes = _settings.ShowKernelTimes;
@@ -1058,6 +1080,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     // Menu Commands
     [RelayCommand]
+    public void SetTheme(string mode)
+    {
+        IsDarkMode = string.Equals(mode, "dark", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ApplyApplicationThemeVariant(bool dark)
+    {
+        if (Application.Current is not null)
+            Application.Current.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+    }
+
+    [RelayCommand]
     public void SetLanguage(string langCode)
     {
         var newLang = string.Equals(langCode, "en", StringComparison.OrdinalIgnoreCase)
@@ -1117,6 +1151,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NetworkShowBytesReceived = fresh.NetworkShowBytesReceived;
         UxPlusEnabled = fresh.UxPlusEnabled;
         ShowProcessesAsTree = fresh.ShowProcessesAsTree;
+        IsDarkMode = fresh.IsDarkMode;
         _settings.VisibleProcessColumns = fresh.VisibleProcessColumns;
         _settings.VisibleNetworkColumns = fresh.VisibleNetworkColumns;
         _settings.VisibleUserColumns = fresh.VisibleUserColumns;

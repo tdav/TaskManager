@@ -193,6 +193,30 @@ public sealed class MainWindowHeadlessUiTests
             if (!string.IsNullOrWhiteSpace(outDir))
                 resBmp!.Save(Path.Combine(outDir, "08_resource_monitor.png"));
 
+            // Capture Dark Mode screenshots for Processes, Performance, and Resource Monitor
+            vm.SetTheme("dark");
+            vm.SelectedTabIndex = 1;
+            vm.SelectedProcess = vm.FilteredProcesses.Skip(2).FirstOrDefault();
+            Dispatcher.UIThread.RunJobs();
+            var darkProcBmp = window.CaptureRenderedFrame();
+            Assert.NotNull(darkProcBmp);
+            if (!string.IsNullOrWhiteSpace(outDir))
+                darkProcBmp!.Save(Path.Combine(outDir, "09_dark_processes.png"));
+
+            vm.SelectedTabIndex = 3;
+            Dispatcher.UIThread.RunJobs();
+            var darkPerfBmp = window.CaptureRenderedFrame();
+            Assert.NotNull(darkPerfBmp);
+            if (!string.IsNullOrWhiteSpace(outDir))
+                darkPerfBmp!.Save(Path.Combine(outDir, "10_dark_performance.png"));
+
+            var darkResBmp = resMon.CaptureRenderedFrame();
+            Assert.NotNull(darkResBmp);
+            if (!string.IsNullOrWhiteSpace(outDir))
+                darkResBmp!.Save(Path.Combine(outDir, "11_dark_resource_monitor.png"));
+
+            vm.SetTheme("light");
+
             resMon.Close();
             window.Close();
         }
@@ -495,6 +519,70 @@ public sealed class MainWindowHeadlessUiTests
         }
         finally
         {
+            if (File.Exists(tempCfg)) File.Delete(tempCfg);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ThemeMode_SwitchesLiveBetweenLightAndDark_AndPersistsSetting()
+    {
+        string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_theme_{Guid.NewGuid():N}.json");
+        try
+        {
+            var fake = new FakePlatformMonitorSuite();
+            var engine = new MonitoringEngine(fake);
+            var settingsSvc = new SettingsService(tempCfg);
+            var settings = settingsSvc.Load();
+
+            using var vm = new MainWindowViewModel(engine, settingsSvc, settings, startTimer: false);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false), true);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var outerDock = window.FindControl<DockPanel>("OuterFrameDock")!;
+            var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
+
+            // Default: Light mode
+            Assert.False(vm.IsDarkMode);
+            Assert.True(vm.IsLightMode);
+            Assert.Equal(Avalonia.Styling.ThemeVariant.Light, window.ActualThemeVariant);
+            var lightBg = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(outerDock.Background);
+            Assert.True(lightBg.Color.R > 200, $"Expected light frame background, got {lightBg.Color}");
+
+            // Switch to Dark mode
+            vm.SetTheme("dark");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.True(vm.IsDarkMode);
+            Assert.False(vm.IsLightMode);
+            Assert.Equal(Avalonia.Styling.ThemeVariant.Dark, window.ActualThemeVariant);
+            var darkBg = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(outerDock.Background);
+            Assert.True(darkBg.Color.R < 55 && darkBg.Color.G < 60 && darkBg.Color.B < 70,
+                $"Expected dark frame background, got {darkBg.Color}");
+            var darkGridBg = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(procGrid.Background);
+            Assert.True(darkGridBg.Color.R < 55, $"Expected dark DataGrid background, got {darkGridBg.Color}");
+
+            // Persist & reload verification
+            vm.SaveSettings();
+            var reloaded = settingsSvc.Load();
+            Assert.True(reloaded.IsDarkMode);
+
+            // Switch back to Light mode
+            vm.SetTheme("light");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.False(vm.IsDarkMode);
+            Assert.Equal(Avalonia.Styling.ThemeVariant.Light, window.ActualThemeVariant);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Avalonia.Application.Current is not null)
+                Avalonia.Application.Current.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
             if (File.Exists(tempCfg)) File.Delete(tempCfg);
         }
     }

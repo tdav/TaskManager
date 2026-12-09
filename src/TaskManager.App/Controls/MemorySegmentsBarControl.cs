@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using TaskManager.Core.Localization;
 
 namespace TaskManager.App.Controls;
@@ -18,10 +19,18 @@ public sealed class MemorySegmentsBarControl : Control
     private static readonly IBrush StandbyBrush = new SolidColorBrush(Color.FromRgb(30, 120, 214)).ToImmutable();
     private static readonly IBrush FreeBrush = new SolidColorBrush(Color.FromRgb(60, 200, 214)).ToImmutable();
     private static readonly IBrush ReservedBrush = new SolidColorBrush(Color.FromRgb(158, 158, 158)).ToImmutable();
-    private static readonly IBrush TrackBrush = new SolidColorBrush(Color.FromRgb(236, 238, 242)).ToImmutable();
-    private static readonly IPen BorderPen = new Pen(new SolidColorBrush(Color.FromRgb(160, 165, 175)).ToImmutable(), 1);
-    private static readonly IBrush TextDarkBrush = new SolidColorBrush(Color.FromRgb(32, 36, 42)).ToImmutable();
+    private static readonly IBrush TrackLightBrush = new SolidColorBrush(Color.FromRgb(236, 238, 242)).ToImmutable();
+    private static readonly IBrush TrackDarkBrush = new SolidColorBrush(Color.FromRgb(42, 46, 56)).ToImmutable();
+    private static readonly IPen BorderLightPen = new Pen(new SolidColorBrush(Color.FromRgb(160, 165, 175)).ToImmutable(), 1);
+    private static readonly IPen BorderDarkPen = new Pen(new SolidColorBrush(Color.FromRgb(70, 78, 94)).ToImmutable(), 1);
+    private static readonly IBrush TextLightModeBrush = new SolidColorBrush(Color.FromRgb(32, 36, 42)).ToImmutable();
+    private static readonly IBrush TextDarkModeBrush = new SolidColorBrush(Color.FromRgb(230, 234, 240)).ToImmutable();
     private static readonly IBrush TextWhiteBrush = Brushes.White;
+
+    public MemorySegmentsBarControl()
+    {
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
 
     public static readonly StyledProperty<long> InUseMbProperty =
         AvaloniaProperty.Register<MemorySegmentsBarControl, long>(nameof(InUseMb));
@@ -60,6 +69,10 @@ public sealed class MemorySegmentsBarControl : Control
 
         var loc = Localizer.Instance;
         string mbUnit = loc.Language == Core.Models.AppLanguage.Russian ? "МБ" : "MB";
+        bool dark = ActualThemeVariant == ThemeVariant.Dark;
+        IBrush fgBrush = dark ? TextDarkModeBrush : TextLightModeBrush;
+        IBrush trackBrush = dark ? TrackDarkBrush : TrackLightBrush;
+        IPen borderPen = dark ? BorderDarkPen : BorderLightPen;
 
         long totalInstalled = Math.Max(1, InUseMb + ModifiedMb + StandbyMb + FreeMb + HardwareReservedMb);
         double labelCol = 135;
@@ -80,15 +93,15 @@ public sealed class MemorySegmentsBarControl : Control
         foreach (var item in legendItems)
         {
             context.DrawRectangle(item.Brush, null, new Rect(lx, 5, 10, 10));
-            var ft = MakeText(item.Text, 11, TextDarkBrush);
+            var ft = MakeText(item.Text, 11, fgBrush);
             context.DrawText(ft, new Point(lx + 14, 3));
             lx += ft.Width + 26;
         }
 
         // Row 1: 5 non-overlapping physical segments
         double y1 = 26;
-        context.DrawText(MakeText("5 сегментов ОЗУ", 11.5, TextDarkBrush, FontWeight.SemiBold), new Point(4, y1 + 3));
-        context.DrawRectangle(TrackBrush, BorderPen, new Rect(barLeft, y1, barWidth, 22));
+        context.DrawText(MakeText("5 сегментов ОЗУ", 11.5, fgBrush, FontWeight.SemiBold), new Point(4, y1 + 3));
+        context.DrawRectangle(trackBrush, borderPen, new Rect(barLeft, y1, barWidth, 22));
 
         double wInUse = barWidth * InUseMb / totalInstalled;
         double wMod = barWidth * ModifiedMb / totalInstalled;
@@ -106,21 +119,21 @@ public sealed class MemorySegmentsBarControl : Control
         // Row 2: Total (Всего) = Installed - HardwareReserved
         long osTotal = InUseMb + ModifiedMb + StandbyMb + FreeMb;
         DrawOverlayRow(context, loc["Perf_Total"], y1 + 29, barLeft, barWidth,
-            0, wInUse + wMod + wStandby + wFree, ReservedBrush, $"{osTotal} {mbUnit}");
+            0, wInUse + wMod + wStandby + wFree, ReservedBrush, $"{osTotal} {mbUnit}", fgBrush, trackBrush, borderPen);
 
         // Row 3: Cached (Кэшировано) = Modified + Standby
         long cached = ModifiedMb + StandbyMb;
         DrawOverlayRow(context, loc["Perf_Cached"], y1 + 56, barLeft, barWidth,
-            wInUse, wMod + wStandby, ModifiedBrush, $"{cached} {mbUnit} ({ModifiedMb} + {StandbyMb})");
+            wInUse, wMod + wStandby, ModifiedBrush, $"{cached} {mbUnit} ({ModifiedMb} + {StandbyMb})", fgBrush, trackBrush, borderPen);
 
         // Row 4: Available (Доступно - Win7 New!) = Standby + Free
         long avail = StandbyMb + FreeMb;
         DrawOverlayRow(context, loc["Perf_Available"], y1 + 83, barLeft, barWidth,
-            wInUse + wMod, wStandby + wFree, StandbyBrush, $"{avail} {mbUnit} ({StandbyMb} + {FreeMb})");
+            wInUse + wMod, wStandby + wFree, StandbyBrush, $"{avail} {mbUnit} ({StandbyMb} + {FreeMb})", fgBrush, trackBrush, borderPen);
 
         // Row 5: Free (Свободно)
         DrawOverlayRow(context, loc["Perf_Free"], y1 + 110, barLeft, barWidth,
-            wInUse + wMod + wStandby, wFree, FreeBrush, $"{FreeMb} {mbUnit}");
+            wInUse + wMod + wStandby, wFree, FreeBrush, $"{FreeMb} {mbUnit}", fgBrush, trackBrush, borderPen);
     }
 
     private static void DrawOverlayRow(
@@ -132,14 +145,17 @@ public sealed class MemorySegmentsBarControl : Control
         double segOffset,
         double segWidth,
         IBrush fill,
-        string valueLabel)
+        string valueLabel,
+        IBrush fgBrush,
+        IBrush trackBrush,
+        IPen borderPen)
     {
-        context.DrawText(MakeText(rowTitle, 11, TextDarkBrush), new Point(4, y + 2));
-        context.DrawRectangle(TrackBrush, BorderPen, new Rect(barLeft, y, barWidth, 20));
+        context.DrawText(MakeText(rowTitle, 11, fgBrush), new Point(4, y + 2));
+        context.DrawRectangle(trackBrush, borderPen, new Rect(barLeft, y, barWidth, 20));
         if (segWidth > 0.5)
             context.DrawRectangle(fill, null, new Rect(barLeft + segOffset, y + 1, Math.Max(2, segWidth), 18));
 
-        var ft = MakeText(valueLabel, 10.5, segWidth > 120 ? TextWhiteBrush : TextDarkBrush, FontWeight.SemiBold);
+        var ft = MakeText(valueLabel, 10.5, segWidth > 120 ? TextWhiteBrush : fgBrush, FontWeight.SemiBold);
         double tx = segWidth > ft.Width + 12
             ? barLeft + segOffset + 6
             : Math.Max(barLeft + 6, barLeft + segOffset - ft.Width - 6);
