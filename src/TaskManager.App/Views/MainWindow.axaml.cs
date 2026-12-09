@@ -20,9 +20,11 @@ public partial class MainWindow : Window
 {
     private MainWindowViewModel? _subscribedVm;
     private ResourceMonitorWindow? _openResMon;
+    private readonly DataGridScrollStabilizer tableScrollStabilizer;
 
     public MainWindow()
     {
+        this.tableScrollStabilizer = new DataGridScrollStabilizer(active => ViewModel?.SetTableScrollInteraction(active));
         InitializeComponent();
         WireStaticControlEvents();
     }
@@ -37,7 +39,8 @@ public partial class MainWindow : Window
         {
             _subscribedVm.ProcessColumnsChanged -= RebuildProcessColumns;
             _subscribedVm.NetworkColumnsChanged -= RebuildNetworkColumns;
-            _subscribedVm.UserColumnsChanged -= RebuildUserColumns;
+            _subscribedVm.BeforeTablesSync -= this.tableScrollStabilizer.CaptureOffsets;
+            _subscribedVm.AfterTablesSync -= this.tableScrollStabilizer.RestoreOffsets;
             _subscribedVm.RequestMinimizeWindow -= MinimizeWindow;
             _subscribedVm.RequestExitApplication -= Close;
             _subscribedVm.RequestConfirmationAsync -= HandleConfirmAsync;
@@ -60,7 +63,8 @@ public partial class MainWindow : Window
 
             _subscribedVm.ProcessColumnsChanged += RebuildProcessColumns;
             _subscribedVm.NetworkColumnsChanged += RebuildNetworkColumns;
-            _subscribedVm.UserColumnsChanged += RebuildUserColumns;
+            _subscribedVm.BeforeTablesSync += this.tableScrollStabilizer.CaptureOffsets;
+            _subscribedVm.AfterTablesSync += this.tableScrollStabilizer.RestoreOffsets;
             _subscribedVm.RequestMinimizeWindow += MinimizeWindow;
             _subscribedVm.RequestExitApplication += Close;
             _subscribedVm.RequestConfirmationAsync += HandleConfirmAsync;
@@ -76,7 +80,6 @@ public partial class MainWindow : Window
 
             RebuildProcessColumns();
             RebuildNetworkColumns();
-            RebuildUserColumns();
         }
     }
 
@@ -128,7 +131,11 @@ public partial class MainWindow : Window
         // Sync user drag-reordering of columns back to persistent settings (PDF p. 13)
         ProcessesGrid.ColumnReordered += (_, _) => SyncColumnOrder(ProcessesGrid, ViewModel?.Settings.VisibleProcessColumns);
         NetworkingGrid.ColumnReordered += (_, _) => SyncColumnOrder(NetworkingGrid, ViewModel?.Settings.VisibleNetworkColumns);
-        UsersGrid.ColumnReordered += (_, _) => SyncColumnOrder(UsersGrid, ViewModel?.Settings.VisibleUserColumns);
+
+        this.tableScrollStabilizer.Attach(ApplicationsGrid);
+        this.tableScrollStabilizer.Attach(ProcessesGrid);
+        this.tableScrollStabilizer.Attach(ServicesGrid);
+        this.tableScrollStabilizer.Attach(NetworkingGrid);
 
         // Tiny Footprint Mode gesture: double-tap on outer border / oscilloscopes (PDF p. 5)
         AddHandler(DoubleTappedEvent, OnWindowDoubleTapped, RoutingStrategies.Bubble);
@@ -146,8 +153,9 @@ public partial class MainWindow : Window
     public void ApplyTinyFootprintChrome(bool tiny)
     {
         WindowDecorations = tiny ? WindowDecorations.BorderOnly : WindowDecorations.Full;
-        MainTabs.Padding = tiny ? new Thickness(2) : new Thickness(8);
+        MainTabs.Padding = tiny ? new Thickness(2) : new Thickness(6);
         MainTabs.Margin = tiny ? new Thickness(0) : new Thickness(6, 4, 6, 4);
+        MainTabs.BorderThickness = tiny ? new Thickness(0) : new Thickness(1);
     }
 
     private void OnWindowDoubleTapped(object? sender, TappedEventArgs e)
@@ -219,12 +227,12 @@ public partial class MainWindow : Window
             // Tiny Footprint keyboard controls (PDF p. 5): Left/Right switches tabs, Esc restores or exits
             if (e.Key == Key.Left)
             {
-                ViewModel.SelectedTabIndex = (ViewModel.SelectedTabIndex + 5) % 6;
+                ViewModel.SelectedTabIndex = (ViewModel.SelectedTabIndex + 4) % 5;
                 e.Handled = true;
             }
             else if (e.Key == Key.Right)
             {
-                ViewModel.SelectedTabIndex = (ViewModel.SelectedTabIndex + 1) % 6;
+                ViewModel.SelectedTabIndex = (ViewModel.SelectedTabIndex + 1) % 5;
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape)
@@ -268,6 +276,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        this.tableScrollStabilizer.Dispose();
+        ViewModel?.SetTableScrollInteraction(false);
         ViewModel?.SaveSettings();
         _openResMon?.Close();
         base.OnClosing(e);
@@ -294,10 +304,6 @@ public partial class MainWindow : Window
         => BuildDynamicColumns(NetworkingGrid, CoreColumns.NetworkColumns, ViewModel?.Settings.VisibleNetworkColumns,
             row => $"{row.AdapterName} — {row.AdapterDescription}");
 
-    public void RebuildUserColumns()
-        => BuildDynamicColumns(UsersGrid, CoreColumns.UserColumns, ViewModel?.Settings.VisibleUserColumns,
-            row => $"{row.UserName} (Session {row.SessionId})");
-
     private static void BuildDynamicColumns<TId, TRow>(
         DataGrid grid,
         IReadOnlyList<ColumnDescriptor<TId, TRow>> allDescriptors,
@@ -321,25 +327,13 @@ public partial class MainWindow : Window
                 Header = loc[desc.TitleKey],
                 Tag = desc.Id,
                 Width = new DataGridLength(desc.DefaultWidth),
+                MinWidth = 24,
                 CanUserSort = true,
                 CanUserReorder = !desc.IsPinned,
                 CanUserResize = true,
                 CustomSortComparer = new TypedRowComparer<TRow>(desc.SortKeySelector),
-                CellTemplate = new FuncDataTemplate<TRow>((row, _) =>
-                {
-                    if (row is null) return new TextBlock();
-                    var tb = new TextBlock
-                    {
-                        Text = desc.FormatValue(row, loc),
-                        VerticalAlignment = VerticalAlignment.Center,
-                        TextAlignment = desc.IsRightAligned ? TextAlignment.Right : TextAlignment.Left,
-                        HorizontalAlignment = desc.IsRightAligned ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        Margin = new Thickness(4, 0)
-                    };
-                    ToolTip.SetTip(tb, tooltipBuilder(row));
-                    return tb;
-                })
+                CellTemplate = new FuncDataTemplate<TRow>((_, _) =>
+                    new LiveMetricTextBlock<TRow>(desc.FormatValue, tooltipBuilder, desc.IsRightAligned))
             };
 
             grid.Columns.Add(col);
@@ -378,8 +372,6 @@ public partial class MainWindow : Window
             changed = await TaskManagerDialogs.ShowSelectColumnsDialogAsync(this, CoreColumns.ProcessColumns, ViewModel.Settings.VisibleProcessColumns);
         else if (ViewModel.IsNetworkingTab)
             changed = await TaskManagerDialogs.ShowSelectColumnsDialogAsync(this, CoreColumns.NetworkColumns, ViewModel.Settings.VisibleNetworkColumns);
-        else if (ViewModel.IsUsersTab)
-            changed = await TaskManagerDialogs.ShowSelectColumnsDialogAsync(this, CoreColumns.UserColumns, ViewModel.Settings.VisibleUserColumns);
 
         if (changed)
             ViewModel.NotifyColumnsUpdated();

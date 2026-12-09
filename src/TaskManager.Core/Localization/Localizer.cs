@@ -48,6 +48,7 @@ public sealed class Localizer : INotifyPropertyChanged
         ["Menu_Options_AlwaysOnTop"] = "Поверх остальных окон",
         ["Menu_Options_MinimizeOnUse"] = "Сворачивать после обращения",
         ["Menu_Options_HideWhenMinimized"] = "Скрывать свернутое",
+        ["Menu_Options_ShowProcessTree"] = "Отображать процессы в виде дерева",
         ["Menu_Options_Show16Bit"] = "Отображать 16-разрядные задачи",
         ["Menu_Options_TabAlwaysActive"] = "Вкладка всегда активна",
         ["Menu_Options_ShowCumulative"] = "Отображать накапливаемые данные",
@@ -111,6 +112,7 @@ public sealed class Localizer : INotifyPropertyChanged
 
         // Processes tab & 9 context commands + UX+
         ["Proc_ShowAllUsers"] = "Отображать процессы всех пользователей",
+        ["Proc_ShowProcessTree"] = "Отображать процессы в виде дерева",
         ["Proc_EndProcess"] = "Завершить процесс",
         ["Proc_FilterPlaceholder"] = "Быстрый поиск процесса, PID, пути или службы...",
         ["Proc_Ctx_OpenFileLocation"] = "Открыть место хранения файла",
@@ -297,6 +299,7 @@ public sealed class Localizer : INotifyPropertyChanged
         ["Menu_Options_AlwaysOnTop"] = "Always On Top",
         ["Menu_Options_MinimizeOnUse"] = "Minimize On Use",
         ["Menu_Options_HideWhenMinimized"] = "Hide When Minimized",
+        ["Menu_Options_ShowProcessTree"] = "Show Processes as Tree",
         ["Menu_Options_Show16Bit"] = "Show 16-bit Tasks",
         ["Menu_Options_TabAlwaysActive"] = "Tab Always Active",
         ["Menu_Options_ShowCumulative"] = "Show Cumulative Data",
@@ -356,6 +359,7 @@ public sealed class Localizer : INotifyPropertyChanged
         ["App_Ctx_GoToProcess"] = "Go To Process",
 
         ["Proc_ShowAllUsers"] = "Show processes from all users",
+        ["Proc_ShowProcessTree"] = "Show processes as tree",
         ["Proc_EndProcess"] = "End Process",
         ["Proc_FilterPlaceholder"] = "Quick filter by image name, PID, path, or service...",
         ["Proc_Ctx_OpenFileLocation"] = "Open File Location",

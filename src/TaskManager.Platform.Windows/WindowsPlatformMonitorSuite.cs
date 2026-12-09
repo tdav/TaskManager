@@ -562,7 +562,7 @@ internal sealed class Win32ProcessProvider : IProcessProvider
     {
         // ProcessCommandLineInformation = 60
         int status = NtQueryInformationProcess(hProc, 60, nint.Zero, 0, out uint needed);
-        if (needed == 0 || needed > 65536)
+        if (needed == 0 || needed > 262144)
             return string.Empty;
 
         nint buf = Marshal.AllocHGlobal((int)needed);

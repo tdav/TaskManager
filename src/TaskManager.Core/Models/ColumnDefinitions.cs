@@ -89,7 +89,7 @@ public static class ColumnDefinitions
     public static IReadOnlyList<ColumnDescriptor<ProcessColumnId, ProcessSnapshot>> ProcessColumns { get; } =
     [
         new(ProcessColumnId.ImageName, "PCol_1", IsPinned: true, DefaultVisible: true, IsRightAligned: false, 180,
-            (p, _) => p.DisplayImageName, p => p.DisplayImageName),
+            (p, _) => p.TreeDisplayImageName, p => p.DisplayImageName),
         new(ProcessColumnId.Pid, "PCol_2", false, false, true, 120,
             (p, _) => p.Pid.ToString(CultureInfo.InvariantCulture), p => p.Pid),
         new(ProcessColumnId.UserName, "PCol_3", false, true, false, 150,
@@ -144,7 +144,7 @@ public static class ColumnDefinitions
             (p, l) => FormatBytesCount(p.IoOtherBytes, l), p => p.IoOtherBytes),
         new(ProcessColumnId.ImagePathName, "PCol_27", false, false, false, 250,
             (p, _) => p.ImagePathName, p => p.ImagePathName),
-        new(ProcessColumnId.CommandLine, "PCol_28", false, false, false, 280,
+        new(ProcessColumnId.CommandLine, "PCol_28", false, true, false, 280,
             (p, _) => p.CommandLine, p => p.CommandLine),
         new(ProcessColumnId.UacVirtualization, "PCol_29", false, false, false, 150,
             (p, l) => FormatUac(p.UacVirtualization, l), p => (int)p.UacVirtualization),

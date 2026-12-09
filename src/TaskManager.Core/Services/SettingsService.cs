@@ -14,6 +14,8 @@ public sealed class TaskManagerSettings
     public bool HideWhenMinimized { get; set; } = false;
     public bool Show16BitTasks { get; set; } = true;
     public bool ShowAllUsersProcesses { get; set; } = false;
+    public bool ShowProcessesAsTree { get; set; } = false;
+    public int SchemaVersion { get; set; } = 0;
 
     public bool CpuHistoryPerCore { get; set; } = true;
     public bool ShowKernelTimes { get; set; } = false;
@@ -64,9 +66,16 @@ public sealed class TaskManagerSettings
         if (!VisibleUserColumns.Contains(UserColumnId.UserName))
             VisibleUserColumns.Insert(0, UserColumnId.UserName);
 
+        if (SchemaVersion < 2)
+        {
+            if (!VisibleProcessColumns.Contains(ProcessColumnId.CommandLine))
+                VisibleProcessColumns.Add(ProcessColumnId.CommandLine);
+            SchemaVersion = 2;
+        }
+
         WindowWidth = Math.Clamp(WindowWidth, 420, 3840);
         WindowHeight = Math.Clamp(WindowHeight, 360, 2160);
-        LastSelectedTabIndex = Math.Clamp(LastSelectedTabIndex, 0, 5);
+        LastSelectedTabIndex = Math.Clamp(LastSelectedTabIndex, 0, 4);
     }
 }
 
@@ -118,7 +127,8 @@ public sealed class SettingsService
             // Corrupted config falls back cleanly to factory defaults ("fail and bail" immunity)
         }
 
-        return new TaskManagerSettings();
+        var def = new TaskManagerSettings { SchemaVersion = 2 };
+        return def;
     }
 
     public void Save(TaskManagerSettings settings)
@@ -150,7 +160,7 @@ public sealed class SettingsService
             // Ignore deletion error
         }
 
-        var fresh = new TaskManagerSettings();
+        var fresh = new TaskManagerSettings { SchemaVersion = 2 };
         Save(fresh);
         return fresh;
     }

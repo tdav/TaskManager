@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -21,6 +22,11 @@ public sealed class ResourceMonitorWindow : Window
     private readonly MainWindowViewModel _vm;
     private readonly MemorySegmentsBarControl _segmentsControl;
     private readonly DataGrid _ioGrid;
+    private readonly ObservableCollection<ProcessSnapshot> ioRows = [];
+    private readonly Dictionary<int, ProcessSnapshot> ioRowsByPid = [];
+    private readonly DataGridScrollStabilizer scrollStabilizer;
+    private bool isIoScrollPaused;
+    private MonitoringTickSnapshot? deferredIoSnapshot;
 
     public ResourceMonitorWindow(MainWindowViewModel vm)
     {
@@ -39,10 +45,23 @@ public sealed class ResourceMonitorWindow : Window
         _ioGrid = new DataGrid
         {
             IsReadOnly = true,
-            AutoGenerateColumns = false
+            AutoGenerateColumns = false,
+            ItemsSource = this.ioRows
         };
         _ioGrid.Classes.Add("win7grid");
         BuildIoColumns(ru);
+
+        this.scrollStabilizer = new DataGridScrollStabilizer(active =>
+        {
+            this.isIoScrollPaused = active;
+            if (!active && this.deferredIoSnapshot is not null)
+            {
+                var pending = this.deferredIoSnapshot;
+                this.deferredIoSnapshot = null;
+                SyncIoTable(pending);
+            }
+        });
+        this.scrollStabilizer.Attach(_ioGrid);
 
         var bottomBar = new StackPanel
         {
@@ -121,6 +140,7 @@ public sealed class ResourceMonitorWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        this.scrollStabilizer.Dispose();
         _vm.TickUpdated -= OnTickUpdated;
         base.OnClosed(e);
     }
@@ -134,13 +154,81 @@ public sealed class ResourceMonitorWindow : Window
         _segmentsControl.FreeMb = p.FreeMb;
         _segmentsControl.HardwareReservedMb = p.HardwareReservedMb;
 
-        var topIo = snap.Processes
-            .Where(x => !x.IsSystemIdle)
-            .OrderByDescending(x => x.IoDiskBytesPerSec)
-            .ThenByDescending(x => x.IoReadBytes + x.IoWriteBytes)
-            .Take(60)
-            .ToList();
-        _ioGrid.ItemsSource = topIo;
+        if (this.isIoScrollPaused)
+        {
+            this.deferredIoSnapshot = snap;
+            return;
+        }
+
+        SyncIoTable(snap);
+    }
+
+    private void SyncIoTable(MonitoringTickSnapshot snap)
+    {
+        int? prevPid = (_ioGrid.SelectedItem as ProcessSnapshot)?.Pid;
+        this.scrollStabilizer.CaptureOffsets();
+        try
+        {
+            var topIo = snap.Processes
+                .Where(x => !x.IsSystemIdle)
+                .OrderByDescending(x => x.IoDiskBytesPerSec)
+                .ThenByDescending(x => x.IoReadBytes + x.IoWriteBytes)
+                .Take(60)
+                .ToList();
+
+            var activePids = new HashSet<int>(topIo.Count);
+            for (int i = 0; i < topIo.Count; i++)
+                activePids.Add(topIo[i].Pid);
+
+            for (int i = this.ioRows.Count - 1; i >= 0; i--)
+            {
+                int pid = this.ioRows[i].Pid;
+                if (!activePids.Contains(pid))
+                {
+                    this.ioRows.RemoveAt(i);
+                    this.ioRowsByPid.Remove(pid);
+                }
+            }
+
+            for (int targetIdx = 0; targetIdx < topIo.Count; targetIdx++)
+            {
+                var fresh = topIo[targetIdx];
+                if (this.ioRowsByPid.TryGetValue(fresh.Pid, out var existing))
+                {
+                    existing.UpdateFrom(fresh);
+                    if (targetIdx < this.ioRows.Count && this.ioRows[targetIdx].Pid != fresh.Pid)
+                    {
+                        int curIdx = -1;
+                        for (int k = targetIdx + 1; k < this.ioRows.Count; k++)
+                        {
+                            if (this.ioRows[k].Pid == fresh.Pid)
+                            {
+                                curIdx = k;
+                                break;
+                            }
+                        }
+                        if (curIdx > targetIdx)
+                            this.ioRows.Move(curIdx, targetIdx);
+                    }
+                }
+                else
+                {
+                    var created = fresh.Clone();
+                    this.ioRowsByPid[fresh.Pid] = created;
+                    this.ioRows.Insert(Math.Min(targetIdx, this.ioRows.Count), created);
+                }
+            }
+
+            if (prevPid.HasValue && this.ioRowsByPid.TryGetValue(prevPid.Value, out var restored))
+            {
+                if (!ReferenceEquals(_ioGrid.SelectedItem, restored))
+                    _ioGrid.SelectedItem = restored;
+            }
+        }
+        finally
+        {
+            this.scrollStabilizer.RestoreOffsets();
+        }
     }
 
     private void BuildIoColumns(bool ru)
@@ -159,12 +247,7 @@ public sealed class ResourceMonitorWindow : Window
         {
             Header = header,
             Width = new DataGridLength(width),
-            CellTemplate = new FuncDataTemplate<ProcessSnapshot>((row, _) => new TextBlock
-            {
-                Text = row is null ? string.Empty : fmt(row),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextAlignment = rightAlign ? TextAlignment.Right : TextAlignment.Left,
-                Margin = new Thickness(4, 0)
-            })
+            CellTemplate = new FuncDataTemplate<ProcessSnapshot>((_, _) =>
+                new LiveMetricTextBlock<ProcessSnapshot>((row, _) => fmt(row), null, rightAlign))
         };
 }

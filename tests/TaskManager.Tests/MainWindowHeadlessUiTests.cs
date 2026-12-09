@@ -1,11 +1,15 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Layout;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TaskManager.App.Services;
 using TaskManager.App.ViewModels;
 using TaskManager.App.Views;
 using TaskManager.App.Views.Dialogs;
+using TaskManager.Core.Interfaces;
 using TaskManager.Core.Models;
 using TaskManager.Core.Services;
 using Xunit;
@@ -40,7 +44,7 @@ public sealed class MainWindowHeadlessUiTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(winMenu.IsVisible);
 
-            for (int tab = 1; tab <= 5; tab++)
+            for (int tab = 1; tab <= 4; tab++)
             {
                 vm.SelectedTabIndex = tab;
                 Dispatcher.UIThread.RunJobs();
@@ -49,7 +53,8 @@ public sealed class MainWindowHeadlessUiTests
 
             // 2. Enable all 31 Process columns & all 26 Networking columns dynamically
             var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
-            Assert.Equal(5, procGrid.Columns.Count);
+            Assert.Equal(6, procGrid.Columns.Count);
+            Assert.Contains(procGrid.Columns, c => c.Tag is ProcessColumnId id && id == ProcessColumnId.CommandLine);
             settings.VisibleProcessColumns = CoreColumns.ProcessColumns.Select(c => c.Id).ToList();
             window.RebuildProcessColumns();
             Assert.Equal(31, procGrid.Columns.Count);
@@ -120,10 +125,11 @@ public sealed class MainWindowHeadlessUiTests
             settings.ShowAllUsersProcesses = true;
             settings.ShowKernelTimes = true;
             settings.CpuHistoryPerCore = true;
+            settings.ShowProcessesAsTree = true;
             settings.NetworkTabAlwaysActive = true;
             settings.NetworkShowBytesSent = true;
             settings.NetworkShowBytesReceived = true;
-            // Enable extra high-signal diagnostic columns on Processes tab for rich preview
+            // Enable extra high-signal diagnostic columns on Processes tab for rich preview (including CommandLine!)
             settings.VisibleProcessColumns =
             [
                 ProcessColumnId.ImageName,
@@ -131,8 +137,7 @@ public sealed class MainWindowHeadlessUiTests
                 ProcessColumnId.UserName,
                 ProcessColumnId.CpuUsage,
                 ProcessColumnId.PrivateWorkingSet,
-                ProcessColumnId.Threads,
-                ProcessColumnId.Handles,
+                ProcessColumnId.CommandLine,
                 ProcessColumnId.Description
             ];
 
@@ -154,8 +159,8 @@ public sealed class MainWindowHeadlessUiTests
                 if (i < 5) await Task.Delay(120);
             }
 
-            string[] tabSlugs = ["01_applications", "02_processes", "03_services", "04_performance", "05_networking", "06_users"];
-            for (int t = 0; t < 6; t++)
+            string[] tabSlugs = ["01_applications", "02_processes", "03_services", "04_performance", "05_networking"];
+            for (int t = 0; t < 5; t++)
             {
                 vm.SelectedTabIndex = t;
                 Dispatcher.UIThread.RunJobs();
@@ -196,4 +201,480 @@ public sealed class MainWindowHeadlessUiTests
             if (File.Exists(tempCfg)) File.Delete(tempCfg);
         }
     }
+
+    [AvaloniaFact]
+    public void DataGrids_PreserveVerticalScrollOffset_AndSelectedRecord_AcrossPeriodicRefreshes()
+    {
+        string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_scroll_{Guid.NewGuid():N}.json");
+        try
+        {
+            var fake = new LargeListFakePlatformMonitorSuite(rowCount: 160);
+            var engine = new MonitoringEngine(fake);
+            var settingsSvc = new SettingsService(tempCfg);
+            var settings = settingsSvc.Load();
+
+            using var vm = new MainWindowViewModel(engine, settingsSvc, settings, startTimer: false);
+            var window = new MainWindow
+            {
+                DataContext = vm,
+                Width = 760,
+                Height = 420
+            };
+            window.Show();
+
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false), true);
+            Dispatcher.UIThread.RunJobs();
+
+            // 1. ProcessesGrid: scroll down to row #110 and select it
+            vm.SelectedTabIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
+            var targetProc = vm.FilteredProcesses.First(p => p.Pid == 5110);
+            vm.SelectedProcess = targetProc;
+            procGrid.ScrollIntoView(targetProc, procGrid.Columns[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var procVScroll = procGrid.GetVisualDescendants()
+                .OfType<ScrollBar>()
+                .First(sb => sb.Name == "PART_VerticalScrollbar");
+            double procOffsetBefore = procVScroll.Value;
+            Assert.True(procOffsetBefore > 0, $"Expected ProcessesGrid vertical scroll > 0, actual: {procOffsetBefore}");
+
+            // Advance 3 periodic ticks: scroll offset and selected PID must NOT jump to top
+            for (int tick = 0; tick < 3; tick++)
+            {
+                fake.AdvanceTick();
+                vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false));
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+            }
+
+            Assert.Equal(5110, vm.SelectedProcess?.Pid);
+            Assert.Equal(procOffsetBefore, procVScroll.Value, precision: 1);
+
+            // Also scroll further to bottom without changing selection (selected row #110 is above bottom row #159)
+            var bottomProc = vm.FilteredProcesses.Last();
+            procGrid.ScrollIntoView(bottomProc, procGrid.Columns[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            double bottomOffsetBefore = procVScroll.Value;
+            Assert.True(bottomOffsetBefore > procOffsetBefore);
+
+            fake.AdvanceTick();
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Equal(5110, vm.SelectedProcess?.Pid);
+            Assert.Equal(bottomOffsetBefore, procVScroll.Value, precision: 1);
+
+            // Active scroll pause: while user is scrolling, periodic tick defers table mutation and flushes cleanly after release
+            long wsBeforeScrollHold = vm.FilteredProcesses.First(p => p.Pid == 5110).WorkingSetBytes;
+            vm.SetTableScrollInteraction(true);
+            fake.AdvanceTick();
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(wsBeforeScrollHold, vm.FilteredProcesses.First(p => p.Pid == 5110).WorkingSetBytes);
+            Assert.Equal(bottomOffsetBefore, procVScroll.Value, precision: 1);
+
+            vm.SetTableScrollInteraction(false);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.True(vm.FilteredProcesses.First(p => p.Pid == 5110).WorkingSetBytes > wsBeforeScrollHold);
+            Assert.Equal(bottomOffsetBefore, procVScroll.Value, precision: 1);
+
+            // 2. ServicesGrid: scroll down to service #115 and run periodic refresh
+            vm.SelectedTabIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var svcGrid = window.FindControl<DataGrid>("ServicesGrid")!;
+            var targetSvc = vm.Services.First(s => s.Name == "svc_115");
+            vm.SelectedService = targetSvc;
+            svcGrid.ScrollIntoView(targetSvc, svcGrid.Columns[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var svcVScroll = svcGrid.GetVisualDescendants()
+                .OfType<ScrollBar>()
+                .First(sb => sb.Name == "PART_VerticalScrollbar");
+            double svcOffsetBefore = svcVScroll.Value;
+            Assert.True(svcOffsetBefore > 0, $"Expected ServicesGrid vertical scroll > 0, actual: {svcOffsetBefore}");
+
+            fake.AdvanceTick();
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Equal("svc_115", vm.SelectedService?.Name);
+            Assert.Equal(svcOffsetBefore, svcVScroll.Value, precision: 1);
+
+            window.Close();
+        }
+        finally
+        {
+            if (File.Exists(tempCfg)) File.Delete(tempCfg);
+        }
+    }
+
+    [AvaloniaFact]
+    public void MainTabs_ActiveTabHasNoSelectedPipeRedBar_AndConnectsSeamlesslyToContentBorder()
+    {
+        string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_tabs_{Guid.NewGuid():N}.json");
+        try
+        {
+            var fake = new FakePlatformMonitorSuite();
+            var engine = new MonitoringEngine(fake);
+            var settingsSvc = new SettingsService(tempCfg);
+            var settings = settingsSvc.Load();
+
+            using var vm = new MainWindowViewModel(engine, settingsSvc, settings, startTimer: false);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            vm.SelectedTabIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var mainTabs = window.FindControl<TabControl>("MainTabs")!;
+            var tabItems = mainTabs.Items.OfType<TabItem>().ToList();
+            Assert.Equal(5, tabItems.Count);
+            Assert.DoesNotContain(tabItems, t =>
+                (t.Header?.ToString() ?? string.Empty).Contains("Пользователи", StringComparison.OrdinalIgnoreCase) ||
+                (t.Header?.ToString() ?? string.Empty).Contains("Users", StringComparison.OrdinalIgnoreCase));
+
+            var firstTab = mainTabs.GetVisualDescendants().OfType<TabItem>().First();
+            Assert.True(firstTab.FontWeight >= Avalonia.Media.FontWeight.SemiBold);
+
+            var selectedPipe = firstTab.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(b => b.Name == "PART_SelectedPipe" && b.IsVisible);
+            Assert.Null(selectedPipe);
+
+            var contentBorder = mainTabs.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(b => b.Name == "PART_TabContentBorder");
+            Assert.NotNull(contentBorder);
+
+            // Performance tab per-core CPU history graphs must NOT display "ЦП 0", "ЦП 1" overlay text
+            vm.CpuHistoryPerCore = true;
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false), true);
+            vm.SelectedTabIndex = 3;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var perfGrid = window.FindControl<Grid>("PerformanceRootGrid")!;
+            var coreOscilloscopes = perfGrid.GetVisualDescendants()
+                .OfType<TaskManager.App.Controls.OscilloscopeGraphControl>()
+                .Where(g => g.IsVisible)
+                .ToList();
+            Assert.NotEmpty(coreOscilloscopes);
+            Assert.All(coreOscilloscopes, g => Assert.True(string.IsNullOrEmpty(g.OverlayLabel)));
+
+            // Selected DataGridRow must use a calm neutral gray background (not bright blue #CDE8FF or OS accent color)
+            vm.SelectedTabIndex = 1;
+            vm.SelectedProcess = vm.FilteredProcesses.First();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
+            var selectedRow = procGrid.GetVisualDescendants()
+                .OfType<DataGridRow>()
+                .First(r => ReferenceEquals(r.DataContext, vm.SelectedProcess));
+
+            string rowTreeDump = string.Join(" | ", selectedRow.GetVisualDescendants().Select(v =>
+            {
+                string fillInfo = v switch
+                {
+                    Avalonia.Controls.Shapes.Shape sh => $"Fill={sh.Fill},Stroke={sh.Stroke},Op={sh.Opacity}",
+                    Border bd => $"Bg={bd.Background},Border={bd.BorderBrush},Op={bd.Opacity}",
+                    Panel pn => $"Bg={pn.Background},Op={pn.Opacity}",
+                    _ => ""
+                };
+                return $"{v.GetType().Name}#{v.Name}[{fillInfo}]";
+            }));
+
+            var bgRect = selectedRow.GetVisualDescendants()
+                .OfType<Avalonia.Controls.Shapes.Rectangle>()
+                .FirstOrDefault(r => r.Name == "BackgroundRectangle");
+            Assert.NotNull(bgRect);
+
+            var fillBrush = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(bgRect!.Fill);
+            var fillColor = fillBrush.Color;
+            bool isNeutralGray =
+                Math.Abs(fillColor.R - fillColor.G) <= 6 &&
+                Math.Abs(fillColor.G - fillColor.B) <= 6 &&
+                fillColor.R is >= 200 and <= 238;
+            Assert.True(isNeutralGray, $"Expected neutral gray selection fill, got {fillColor} (rowBg={selectedRow.Background}). Tree: {rowTreeDump}");
+
+            window.Close();
+        }
+        finally
+        {
+            if (File.Exists(tempCfg)) File.Delete(tempCfg);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ColumnHeaders_UseFullColumnWidthWhenNarrowed_WithoutInvisibleRightDeadZone()
+    {
+        string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_tree_hdr_{Guid.NewGuid():N}.json");
+        try
+        {
+            var fake = new TreeFakePlatformMonitorSuite();
+            var engine = new MonitoringEngine(fake);
+            var settingsSvc = new SettingsService(tempCfg);
+            var settings = settingsSvc.Load();
+            settings.ShowAllUsersProcesses = true;
+
+            using var vm = new MainWindowViewModel(engine, settingsSvc, settings, startTimer: false);
+            var window = new MainWindow
+            {
+                DataContext = vm,
+                Width = 760,
+                Height = 500
+            };
+            window.Show();
+
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, true, false, false), true);
+            vm.SelectedTabIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            // Narrow the "Имя пользователя" column and verify no large invisible right-side dead zone steals width
+            var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
+            var userCol = procGrid.Columns[1];
+            userCol.Width = new DataGridLength(110);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var headers = procGrid.GetVisualDescendants().OfType<DataGridColumnHeader>().ToList();
+            var userHeader = headers.First(h => string.Equals(h.Content?.ToString(), TaskManager.Core.Localization.Localizer.Instance["PCol_3"], StringComparison.Ordinal));
+            var hdrText = userHeader.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault();
+            Assert.NotNull(hdrText);
+            double textRightInHeader = Avalonia.VisualExtensions.TranslatePoint(hdrText!, new Avalonia.Point(hdrText!.Bounds.Width, 0), userHeader)!.Value.X;
+            double wastedRightSpace = userHeader.Bounds.Width - textRightInHeader;
+            Assert.True(wastedRightSpace <= 12.0,
+                $"Column header wastes {wastedRightSpace:0.1}px on the right (headerW={userHeader.Bounds.Width:0.1}, textRight={textRightInHeader:0.1})");
+
+            // CommandLine column is visible by default and renders startup arguments
+            Assert.Contains(procGrid.Columns, c => c.Tag is ProcessColumnId id && id == ProcessColumnId.CommandLine);
+            Assert.Equal("\"C:\\Windows\\System32\\cmd.exe\" /c build.bat --release",
+                vm.FilteredProcesses.First(p => p.Pid == 2000).CommandLine);
+
+            // Process Tree checkbox in bottom bar and Options menu stay synchronized and arrange parent -> child tree
+            var bottomTreeCheck = window.FindControl<CheckBox>("ShowProcessTreeCheckBox");
+            var menuTreeItem = window.FindControl<MenuItem>("MenuShowProcessTree");
+            Assert.NotNull(bottomTreeCheck);
+            Assert.NotNull(menuTreeItem);
+            Assert.False(vm.ShowProcessesAsTree);
+
+            bottomTreeCheck!.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.ShowProcessesAsTree);
+            Assert.True(menuTreeItem!.IsChecked);
+
+            var list = vm.FilteredProcesses.ToList();
+            int idxExplorer = list.FindIndex(p => p.Pid == 1000);
+            int idxCmd = list.FindIndex(p => p.Pid == 2000);
+            int idxConhost = list.FindIndex(p => p.Pid == 3000);
+            Assert.True(idxExplorer >= 0 && idxCmd == idxExplorer + 1 && idxConhost == idxCmd + 1,
+                $"Expected explorer -> cmd -> conhost contiguous hierarchy, got indices {idxExplorer}, {idxCmd}, {idxConhost}");
+            Assert.Contains("└─", list[idxCmd].TreeDisplayImageName);
+            Assert.Contains("└─", list[idxConhost].TreeDisplayImageName);
+
+            // Unchecking from Options menu restores flat order without prefixes
+            vm.ShowProcessesAsTree = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(bottomTreeCheck.IsChecked == true);
+            Assert.All(vm.FilteredProcesses, p => Assert.Equal(string.Empty, p.TreePrefix));
+
+            window.Close();
+        }
+        finally
+        {
+            if (File.Exists(tempCfg)) File.Delete(tempCfg);
+        }
+    }
+}
+
+internal sealed class TreeFakePlatformMonitorSuite
+    : IPlatformMonitorSuite, IProcessProvider, IPerformanceProvider, IWindowProvider, IServiceProviderBackend, INetworkProvider, IUserSessionProvider
+{
+    public string PlatformName => "FakeTreeOS";
+    public IProcessProvider Processes => this;
+    public IPerformanceProvider Performance => this;
+    public IWindowProvider Windows => this;
+    public IServiceProviderBackend Services => this;
+    public INetworkProvider Network => this;
+    public IUserSessionProvider Users => this;
+    public bool IsElevated => true;
+    public string CurrentUserName => "admin";
+
+    public IReadOnlyList<ProcessRawSample> GetProcesses(bool includeAllUsers) =>
+    [
+        // Deliberately unsorted / interleaved order so flat order != tree order
+        new ProcessRawSample { Pid = 3000, ParentPid = 2000, ImageName = "conhost.exe", UserName = "admin", SessionId = 1, CommandLine = "conhost.exe 0x4" },
+        new ProcessRawSample { Pid = 1000, ParentPid = 4, ImageName = "explorer.exe", UserName = "admin", SessionId = 1, CommandLine = "C:\\Windows\\explorer.exe" },
+        new ProcessRawSample { Pid = 9000, ParentPid = 4, ImageName = "svchost.exe", UserName = "SYSTEM", SessionId = 0, CommandLine = "C:\\Windows\\System32\\svchost.exe -k netsvcs -p" },
+        new ProcessRawSample { Pid = 2000, ParentPid = 1000, ImageName = "cmd.exe", UserName = "admin", SessionId = 1, CommandLine = "\"C:\\Windows\\System32\\cmd.exe\" /c build.bat --release" }
+    ];
+
+    public SystemPerformanceRawSample GetSystemPerformance() => new()
+    {
+        Cores = [new LogicalCoreRawTimes(0, 0, 1000, 100, 200)],
+        InstalledPhysicalMb = 4096,
+        TotalPhysicalMb = 4000,
+        InUseMb = 2000,
+        AvailableMb = 2000,
+        TotalProcesses = 4
+    };
+
+    public IReadOnlyList<AppWindowInfo> GetApplicationWindows() => [];
+    public IReadOnlyList<ServiceInfo> GetServices() => [];
+    public IReadOnlyList<NetworkAdapterRawSample> GetNetworkAdapters() => [];
+    public IReadOnlyList<UserSessionInfo> GetUserSessions() => [];
+    public OperationResult TerminateProcess(int pid, bool killTree) => new(true, "OK");
+    public OperationResult SetPriority(int pid, ProcessPriorityLevel priority) => new(true, "OK");
+    public ProcessorAffinityInfo? GetAffinity(int pid) => new(1, 0, 4, 0xF);
+    public OperationResult SetAffinity(int pid, int processorGroup, ulong affinityMask) => new(true, "OK");
+    public OperationResult SetUacVirtualization(int pid, bool enabled) => new(true, "OK");
+    public OperationResult CreateDumpFile(int pid, string processName) => new(true, "/tmp/fake.dmp");
+    public OperationResult OpenFileLocation(string imagePath) => new(true, "OK");
+    public OperationResult OpenFileProperties(string imagePath) => new(true, "OK");
+    public OperationResult RestartElevated(string[] args) => new(true, "OK");
+    public OperationResult EndWindowTask(nint windowHandle, int ownerPid, bool forceIfHung) => new(true, "OK");
+    public OperationResult SwitchToWindow(nint windowHandle) => new(true, "OK");
+    public OperationResult BringToFront(nint windowHandle) => new(true, "OK");
+    public OperationResult ArrangeWindows(IReadOnlyList<nint> windowHandles, WindowArrangeMode mode) => new(true, "OK");
+    public OperationResult StartNewTask(string command, bool runAsAdmin) => new(true, "OK");
+    public OperationResult OpenSystemTerminal() => new(true, "OK");
+    public OperationResult StartService(string serviceName) => new(true, "OK");
+    public OperationResult StopService(string serviceName) => new(true, "OK");
+    public OperationResult OpenNativeServicesManager() => new(true, "OK");
+    public OperationResult DisconnectSession(int sessionId) => new(true, "OK");
+    public OperationResult LogoffSession(int sessionId) => new(true, "OK");
+    public OperationResult SendMessage(int sessionId, string title, string message) => new(true, "OK");
+    public OperationResult ConnectSession(int sessionId) => new(true, "OK");
+    public OperationResult RemoteControlSession(int sessionId) => new(true, "OK");
+}
+
+internal sealed class LargeListFakePlatformMonitorSuite(int rowCount)
+    : IPlatformMonitorSuite, IProcessProvider, IPerformanceProvider, IWindowProvider, IServiceProviderBackend, INetworkProvider, IUserSessionProvider
+{
+    private int currentTick;
+
+    public string PlatformName => "FakeLargeOS";
+    public IProcessProvider Processes => this;
+    public IPerformanceProvider Performance => this;
+    public IWindowProvider Windows => this;
+    public IServiceProviderBackend Services => this;
+    public INetworkProvider Network => this;
+    public IUserSessionProvider Users => this;
+    public bool IsElevated => true;
+    public string CurrentUserName => "TestUser";
+
+    public void AdvanceTick() => this.currentTick++;
+
+    public IReadOnlyList<ProcessRawSample> GetProcesses(bool includeAllUsers)
+    {
+        var list = new List<ProcessRawSample>(rowCount);
+        for (int i = 0; i < rowCount; i++)
+        {
+            int pid = 5000 + i;
+            list.Add(new ProcessRawSample
+            {
+                Pid = pid,
+                ImageName = $"worker_{i:D3}.exe",
+                UserName = "TestUser",
+                SessionId = 1,
+                TotalCpuTime = TimeSpan.FromMilliseconds(50 + this.currentTick * 10 + i),
+                WorkingSetBytes = (12_000 + i * 64 + this.currentTick * 128) * 1024L,
+                PrivateWorkingSetBytes = (10_000 + i * 64 + this.currentTick * 128) * 1024L,
+                Threads = 4,
+                Handles = 100 + i,
+                Description = $"Worker process {i}"
+            });
+        }
+        return list;
+    }
+
+    public SystemPerformanceRawSample GetSystemPerformance() => new()
+    {
+        Cores = [new LogicalCoreRawTimes(0, 0, (ulong)(1000 + this.currentTick * 80), (ulong)(100 + this.currentTick * 5), (ulong)(200 + this.currentTick * 15))],
+        InstalledPhysicalMb = 8192,
+        TotalPhysicalMb = 8000,
+        InUseMb = 3000,
+        ModifiedMb = 100,
+        StandbyMb = 3000,
+        FreeMb = 1900,
+        CachedMb = 3100,
+        AvailableMb = 4900,
+        TotalProcesses = rowCount,
+        TotalThreads = rowCount * 4,
+        TotalHandles = rowCount * 120,
+        UpTime = TimeSpan.FromHours(3),
+        CommitCurrentMb = 3500,
+        CommitLimitMb = 12000
+    };
+
+    public IReadOnlyList<AppWindowInfo> GetApplicationWindows()
+    {
+        var list = new List<AppWindowInfo>(40);
+        for (int i = 0; i < 40; i++)
+            list.Add(new AppWindowInfo(2000 + i, $"Window {i} - Tick {this.currentTick}", AppWindowStatus.Running, 5000 + i, $"worker_{i:D3}"));
+        return list;
+    }
+
+    public IReadOnlyList<ServiceInfo> GetServices()
+    {
+        var list = new List<ServiceInfo>(rowCount);
+        for (int i = 0; i < rowCount; i++)
+            list.Add(new ServiceInfo($"svc_{i:D3}", 5000 + i, $"Service Description {i}", ServiceRunStatus.Running, "netsvcs"));
+        return list;
+    }
+
+    public IReadOnlyList<NetworkAdapterRawSample> GetNetworkAdapters() =>
+    [
+        new NetworkAdapterRawSample
+        {
+            AdapterId = "eth0",
+            AdapterName = "Ethernet",
+            AdapterDescription = "Test NIC",
+            LinkSpeedBitsPerSec = 1_000_000_000,
+            IsOperational = true,
+            StateText = "Operational",
+            BytesReceived = 100_000 + this.currentTick * 1024,
+            BytesSent = 50_000 + this.currentTick * 512
+        }
+    ];
+
+    public IReadOnlyList<UserSessionInfo> GetUserSessions() =>
+        [new UserSessionInfo("TestUser", 1, "Active", "", "Console", true)];
+
+    public OperationResult TerminateProcess(int pid, bool killTree) => new(true, "OK");
+    public OperationResult SetPriority(int pid, ProcessPriorityLevel priority) => new(true, "OK");
+    public ProcessorAffinityInfo? GetAffinity(int pid) => new(1, 0, 8, 0xFF);
+    public OperationResult SetAffinity(int pid, int processorGroup, ulong affinityMask) => new(true, "OK");
+    public OperationResult SetUacVirtualization(int pid, bool enabled) => new(true, "OK");
+    public OperationResult CreateDumpFile(int pid, string processName) => new(true, "/tmp/fake.dmp");
+    public OperationResult OpenFileLocation(string imagePath) => new(true, "OK");
+    public OperationResult OpenFileProperties(string imagePath) => new(true, "OK");
+    public OperationResult RestartElevated(string[] args) => new(true, "OK");
+    public OperationResult EndWindowTask(nint windowHandle, int ownerPid, bool forceIfHung) => new(true, "OK");
+    public OperationResult SwitchToWindow(nint windowHandle) => new(true, "OK");
+    public OperationResult BringToFront(nint windowHandle) => new(true, "OK");
+    public OperationResult ArrangeWindows(IReadOnlyList<nint> windowHandles, WindowArrangeMode mode) => new(true, "OK");
+    public OperationResult StartNewTask(string command, bool runAsAdmin) => new(true, "OK");
+    public OperationResult OpenSystemTerminal() => new(true, "OK");
+    public OperationResult StartService(string serviceName) => new(true, "OK");
+    public OperationResult StopService(string serviceName) => new(true, "OK");
+    public OperationResult OpenNativeServicesManager() => new(true, "OK");
+    public OperationResult DisconnectSession(int sessionId) => new(true, "OK");
+    public OperationResult LogoffSession(int sessionId) => new(true, "OK");
+    public OperationResult SendMessage(int sessionId, string title, string message) => new(true, "OK");
+    public OperationResult ConnectSession(int sessionId) => new(true, "OK");
+    public OperationResult RemoteControlSession(int sessionId) => new(true, "OK");
 }

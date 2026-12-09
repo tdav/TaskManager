@@ -28,6 +28,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public event Action? ProcessColumnsChanged;
     public event Action? NetworkColumnsChanged;
     public event Action? UserColumnsChanged;
+    public event Action? BeforeTablesSync;
+    public event Action? AfterTablesSync;
     public event Action<MonitoringTickSnapshot>? TickUpdated;
     public event Action? RequestMinimizeWindow;
     public event Action? RequestExitApplication;
@@ -124,8 +126,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsServicesTab => SelectedTabIndex == 2;
     public bool IsPerformanceTab => SelectedTabIndex == 3;
     public bool IsNetworkingTab => SelectedTabIndex == 4;
-    public bool IsUsersTab => SelectedTabIndex == 5;
-    public bool CanSelectColumns => IsProcessesTab || IsNetworkingTab || IsUsersTab;
+    public bool IsUsersTab => false;
+    public bool CanSelectColumns => IsProcessesTab || IsNetworkingTab;
 
     // Status Bar
     [ObservableProperty]
@@ -141,17 +143,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _notificationBanner = string.Empty;
 
     // Tab 1: Applications
+    private readonly Dictionary<nint, ApplicationRowViewModel> applicationRowsByHandle = [];
     public ObservableCollection<ApplicationRowViewModel> Applications { get; } = [];
 
     [ObservableProperty]
     private ApplicationRowViewModel? _selectedApplication;
 
     // Tab 2: Processes
+    private readonly ObservableCollection<ProcessSnapshot> filteredProcessRows = [];
+    private readonly Dictionary<int, ProcessSnapshot> processRowsByPid = [];
+
     [ObservableProperty]
     private IReadOnlyList<ProcessSnapshot> _allProcesses = [];
 
-    [ObservableProperty]
-    private IReadOnlyList<ProcessSnapshot> _filteredProcesses = [];
+    public IReadOnlyList<ProcessSnapshot> FilteredProcesses => this.filteredProcessRows;
 
     [ObservableProperty]
     private ProcessSnapshot? _selectedProcess;
@@ -159,10 +164,34 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _showAllUsersProcesses;
 
+    private bool showProcessesAsTree;
+
+    public bool ShowProcessesAsTree
+    {
+        get => this.showProcessesAsTree;
+        set
+        {
+            if (SetProperty(ref this.showProcessesAsTree, value))
+            {
+                _settings.ShowProcessesAsTree = value;
+                BeforeTablesSync?.Invoke();
+                try
+                {
+                    ApplyProcessFilter();
+                }
+                finally
+                {
+                    AfterTablesSync?.Invoke();
+                }
+            }
+        }
+    }
+
     [ObservableProperty]
     private string _processSearchQuery = string.Empty;
 
     // Tab 3: Services
+    private readonly Dictionary<string, ServiceRowViewModel> serviceRowsByName = new(StringComparer.OrdinalIgnoreCase);
     public ObservableCollection<ServiceRowViewModel> Services { get; } = [];
 
     [ObservableProperty]
@@ -215,20 +244,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _sysCommitText = "0 / 0";
 
     // Tab 5: Networking
+    private readonly ObservableCollection<NetworkAdapterSnapshot> networkAdapterRows = [];
+    private readonly Dictionary<string, NetworkAdapterSnapshot> networkRowsById = new(StringComparer.Ordinal);
     public ObservableCollection<NetworkAdapterGraphViewModel> AdapterGraphs { get; } = [];
 
-    [ObservableProperty]
-    private IReadOnlyList<NetworkAdapterSnapshot> _networkAdapters = [];
+    public IReadOnlyList<NetworkAdapterSnapshot> NetworkAdapters => this.networkAdapterRows;
 
     [ObservableProperty]
     private NetworkAdapterSnapshot? _selectedNetworkAdapter;
 
     // Tab 6: Users
-    [ObservableProperty]
-    private IReadOnlyList<UserSessionInfo> _users = [];
+    private readonly ObservableCollection<UserSessionInfo> userSessionRows = [];
+    public IReadOnlyList<UserSessionInfo> Users => this.userSessionRows;
 
     [ObservableProperty]
     private UserSessionInfo? _selectedUser;
+
+    private bool isTableScrollActive;
+    private bool hasDeferredTableSnapshot;
+
+    public bool IsTableScrollActive => this.isTableScrollActive;
 
     public MonitoringTickSnapshot? LatestSnapshot { get; private set; }
 
@@ -243,7 +278,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settings = settings;
 
         Loc.Language = _settings.Language;
-        _selectedTabIndex = _settings.LastSelectedTabIndex;
+        _selectedTabIndex = Math.Clamp(_settings.LastSelectedTabIndex, 0, 4);
         _alwaysOnTop = _settings.AlwaysOnTop;
         _minimizeOnUse = _settings.MinimizeOnUse;
         _hideWhenMinimized = _settings.HideWhenMinimized;
@@ -258,6 +293,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _networkShowBytesSent = _settings.NetworkShowBytesSent;
         _networkShowBytesReceived = _settings.NetworkShowBytesReceived;
         _showAllUsersProcesses = _settings.ShowAllUsersProcesses || Platform.Processes.IsElevated;
+        this.showProcessesAsTree = _settings.ShowProcessesAsTree;
 
         UpdateWindowTitle();
 
@@ -342,12 +378,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnIsCtrlFreezeActiveChanged(bool value)
     {
-        if (!value && LatestSnapshot is not null)
+        if (!value && !this.isTableScrollActive && LatestSnapshot is not null)
         {
             // Unfreezing immediately applies latest buffered processes
-            ApplyProcessesSnapshot(LatestSnapshot.Processes);
+            BeforeTablesSync?.Invoke();
+            try
+            {
+                ApplyProcessesSnapshot(LatestSnapshot.Processes);
+            }
+            finally
+            {
+                AfterTablesSync?.Invoke();
+            }
         }
         UpdateStatusBarStrings();
+    }
+
+    public void SetTableScrollInteraction(bool active)
+    {
+        if (this.isTableScrollActive == active)
+            return;
+
+        this.isTableScrollActive = active;
+        if (!active && this.hasDeferredTableSnapshot && LatestSnapshot is not null)
+        {
+            this.hasDeferredTableSnapshot = false;
+            SyncTablesOnUiThread(LatestSnapshot, forceEvenIfFrozen: false);
+        }
     }
 
     private void ConfigureTimer()
@@ -418,7 +475,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         while (PerCoreGraphs.Count < snap.PerCoreTotalHistory.Count)
         {
             int idx = PerCoreGraphs.Count;
-            PerCoreGraphs.Add(new CoreGraphItemViewModel(idx, $"ЦП {idx}"));
+            PerCoreGraphs.Add(new CoreGraphItemViewModel(idx, string.Empty));
         }
         for (int i = 0; i < snap.PerCoreTotalHistory.Count; i++)
         {
@@ -452,64 +509,297 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SysCommitText = $"{perf.CommitCurrentMb} / {perf.CommitLimitMb}";
 
         UpdateStatusBarStrings();
-
-        // 2. Applications
-        nint? prevAppHwnd = SelectedApplication?.WindowHandle;
-        Applications.Clear();
-        ApplicationRowViewModel? restoredApp = null;
-        foreach (var a in snap.Applications)
-        {
-            var vm = new ApplicationRowViewModel(a);
-            Applications.Add(vm);
-            if (prevAppHwnd.HasValue && a.WindowHandle == prevAppHwnd.Value)
-                restoredApp = vm;
-        }
-        if (restoredApp is not null)
-            SelectedApplication = restoredApp;
-
-        // 3. Processes (frozen while holding Ctrl unless forced by F5 / Refresh Now)
-        if (!IsCtrlFreezeActive || forceEvenIfFrozen)
-        {
-            ApplyProcessesSnapshot(snap.Processes);
-        }
-
-        // 4. Services
-        string? prevSvcName = SelectedService?.Name;
-        Services.Clear();
-        ServiceRowViewModel? restoredSvc = null;
-        foreach (var s in snap.Services)
-        {
-            bool hl = _highlightedServicePid.HasValue && s.Pid == _highlightedServicePid.Value;
-            var vm = new ServiceRowViewModel(s, hl);
-            Services.Add(vm);
-            if (prevSvcName is not null && string.Equals(s.Name, prevSvcName, StringComparison.OrdinalIgnoreCase))
-                restoredSvc = vm;
-            else if (restoredSvc is null && hl)
-                restoredSvc = vm;
-        }
-        if (restoredSvc is not null)
-            SelectedService = restoredSvc;
-
-        // 5. Networking
-        string? prevNetId = SelectedNetworkAdapter?.AdapterId;
-        NetworkAdapters = snap.NetworkAdapters;
-        if (prevNetId is not null)
-            SelectedNetworkAdapter = snap.NetworkAdapters.FirstOrDefault(n => n.AdapterId == prevNetId);
-
         SyncNetworkGraphs(snap.NetworkAdapters);
 
-        // 6. Users
-        int? prevSessionId = SelectedUser?.SessionId;
-        Users = snap.Users;
-        if (prevSessionId.HasValue)
-            SelectedUser = snap.Users.FirstOrDefault(u => u.SessionId == prevSessionId.Value);
+        if (this.isTableScrollActive && !forceEvenIfFrozen)
+        {
+            this.hasDeferredTableSnapshot = true;
+        }
+        else
+        {
+            this.hasDeferredTableSnapshot = false;
+            SyncTablesOnUiThread(snap, forceEvenIfFrozen);
+        }
 
         TickUpdated?.Invoke(snap);
+    }
+
+    private void SyncTablesOnUiThread(MonitoringTickSnapshot snap, bool forceEvenIfFrozen)
+    {
+        BeforeTablesSync?.Invoke();
+        try
+        {
+            // 2. Applications
+            SyncApplications(snap.Applications);
+
+            // 3. Processes (frozen while holding Ctrl unless forced by F5 / Refresh Now)
+            if (!IsCtrlFreezeActive || forceEvenIfFrozen)
+            {
+                ApplyProcessesSnapshot(snap.Processes);
+            }
+
+            // 4. Services
+            SyncServices(snap.Services);
+
+            // 5. Networking
+            SyncNetworkAdapters(snap.NetworkAdapters);
+
+            // 6. Users
+            SyncUsers(snap.Users);
+        }
+        finally
+        {
+            AfterTablesSync?.Invoke();
+        }
+    }
+
+    private void SyncApplications(IReadOnlyList<AppWindowInfo> incoming)
+    {
+        nint? prevAppHwnd = SelectedApplication?.WindowHandle;
+        var activeHandles = new HashSet<nint>(incoming.Count);
+        for (int i = 0; i < incoming.Count; i++)
+            activeHandles.Add(incoming[i].WindowHandle);
+
+        for (int i = Applications.Count - 1; i >= 0; i--)
+        {
+            nint handle = Applications[i].WindowHandle;
+            if (!activeHandles.Contains(handle))
+            {
+                Applications.RemoveAt(i);
+                this.applicationRowsByHandle.Remove(handle);
+            }
+        }
+
+        for (int targetIdx = 0; targetIdx < incoming.Count; targetIdx++)
+        {
+            var info = incoming[targetIdx];
+            if (this.applicationRowsByHandle.TryGetValue(info.WindowHandle, out var existing))
+            {
+                existing.UpdateFrom(info);
+                if (targetIdx < Applications.Count && Applications[targetIdx].WindowHandle != info.WindowHandle)
+                {
+                    int curIdx = FindApplicationIndex(info.WindowHandle, targetIdx + 1);
+                    if (curIdx > targetIdx)
+                        Applications.Move(curIdx, targetIdx);
+                }
+            }
+            else
+            {
+                var created = new ApplicationRowViewModel(info);
+                this.applicationRowsByHandle[info.WindowHandle] = created;
+                Applications.Insert(Math.Min(targetIdx, Applications.Count), created);
+            }
+        }
+
+        if (prevAppHwnd.HasValue &&
+            this.applicationRowsByHandle.TryGetValue(prevAppHwnd.Value, out var restoredApp) &&
+            !ReferenceEquals(SelectedApplication, restoredApp))
+        {
+            SelectedApplication = restoredApp;
+        }
+    }
+
+    private int FindApplicationIndex(nint handle, int startIndex)
+    {
+        for (int i = startIndex; i < Applications.Count; i++)
+        {
+            if (Applications[i].WindowHandle == handle)
+                return i;
+        }
+        return -1;
+    }
+
+    private void SyncServices(IReadOnlyList<ServiceInfo> incoming)
+    {
+        string? prevSvcName = SelectedService?.Name;
+        var activeNames = new HashSet<string>(incoming.Count, StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < incoming.Count; i++)
+            activeNames.Add(incoming[i].Name);
+
+        for (int i = Services.Count - 1; i >= 0; i--)
+        {
+            string name = Services[i].Name;
+            if (!activeNames.Contains(name))
+            {
+                Services.RemoveAt(i);
+                this.serviceRowsByName.Remove(name);
+            }
+        }
+
+        ServiceRowViewModel? highlightedFallback = null;
+        for (int targetIdx = 0; targetIdx < incoming.Count; targetIdx++)
+        {
+            var info = incoming[targetIdx];
+            bool hl = _highlightedServicePid.HasValue && info.Pid == _highlightedServicePid.Value;
+            if (this.serviceRowsByName.TryGetValue(info.Name, out var existing))
+            {
+                existing.UpdateFrom(info, hl);
+                if (targetIdx < Services.Count && !string.Equals(Services[targetIdx].Name, info.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    int curIdx = FindServiceIndex(info.Name, targetIdx + 1);
+                    if (curIdx > targetIdx)
+                        Services.Move(curIdx, targetIdx);
+                }
+                if (highlightedFallback is null && hl)
+                    highlightedFallback = existing;
+            }
+            else
+            {
+                var created = new ServiceRowViewModel(info, hl);
+                this.serviceRowsByName[info.Name] = created;
+                Services.Insert(Math.Min(targetIdx, Services.Count), created);
+                if (highlightedFallback is null && hl)
+                    highlightedFallback = created;
+            }
+        }
+
+        if (prevSvcName is not null && this.serviceRowsByName.TryGetValue(prevSvcName, out var restoredSvc))
+        {
+            if (!ReferenceEquals(SelectedService, restoredSvc))
+                SelectedService = restoredSvc;
+        }
+        else if (SelectedService is null && highlightedFallback is not null)
+        {
+            SelectedService = highlightedFallback;
+        }
+    }
+
+    private int FindServiceIndex(string name, int startIndex)
+    {
+        for (int i = startIndex; i < Services.Count; i++)
+        {
+            if (string.Equals(Services[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return -1;
+    }
+
+    private void SyncNetworkAdapters(IReadOnlyList<NetworkAdapterSnapshot> incoming)
+    {
+        string? prevNetId = SelectedNetworkAdapter?.AdapterId;
+        var activeIds = new HashSet<string>(incoming.Count, StringComparer.Ordinal);
+        for (int i = 0; i < incoming.Count; i++)
+            activeIds.Add(incoming[i].AdapterId);
+
+        for (int i = this.networkAdapterRows.Count - 1; i >= 0; i--)
+        {
+            string id = this.networkAdapterRows[i].AdapterId;
+            if (!activeIds.Contains(id))
+            {
+                this.networkAdapterRows.RemoveAt(i);
+                this.networkRowsById.Remove(id);
+            }
+        }
+
+        for (int targetIdx = 0; targetIdx < incoming.Count; targetIdx++)
+        {
+            var fresh = incoming[targetIdx];
+            if (this.networkRowsById.TryGetValue(fresh.AdapterId, out var existing))
+            {
+                existing.UpdateFrom(fresh);
+                if (targetIdx < this.networkAdapterRows.Count && this.networkAdapterRows[targetIdx].AdapterId != fresh.AdapterId)
+                {
+                    int curIdx = FindNetworkIndex(fresh.AdapterId, targetIdx + 1);
+                    if (curIdx > targetIdx)
+                        this.networkAdapterRows.Move(curIdx, targetIdx);
+                }
+            }
+            else
+            {
+                var created = fresh.Clone();
+                this.networkRowsById[fresh.AdapterId] = created;
+                this.networkAdapterRows.Insert(Math.Min(targetIdx, this.networkAdapterRows.Count), created);
+            }
+        }
+
+        if (prevNetId is not null &&
+            this.networkRowsById.TryGetValue(prevNetId, out var restoredNet) &&
+            !ReferenceEquals(SelectedNetworkAdapter, restoredNet))
+        {
+            SelectedNetworkAdapter = restoredNet;
+        }
+    }
+
+    private int FindNetworkIndex(string adapterId, int startIndex)
+    {
+        for (int i = startIndex; i < this.networkAdapterRows.Count; i++)
+        {
+            if (this.networkAdapterRows[i].AdapterId == adapterId)
+                return i;
+        }
+        return -1;
+    }
+
+    private void SyncUsers(IReadOnlyList<UserSessionInfo> incoming)
+    {
+        int? prevSessionId = SelectedUser?.SessionId;
+        var activeIds = new HashSet<int>(incoming.Count);
+        for (int i = 0; i < incoming.Count; i++)
+            activeIds.Add(incoming[i].SessionId);
+
+        for (int i = this.userSessionRows.Count - 1; i >= 0; i--)
+        {
+            if (!activeIds.Contains(this.userSessionRows[i].SessionId))
+                this.userSessionRows.RemoveAt(i);
+        }
+
+        for (int targetIdx = 0; targetIdx < incoming.Count; targetIdx++)
+        {
+            var fresh = incoming[targetIdx];
+            int existingIdx = -1;
+            for (int i = targetIdx; i < this.userSessionRows.Count; i++)
+            {
+                if (this.userSessionRows[i].SessionId == fresh.SessionId)
+                {
+                    existingIdx = i;
+                    break;
+                }
+            }
+
+            if (existingIdx >= 0)
+            {
+                if (existingIdx > targetIdx)
+                    this.userSessionRows.Move(existingIdx, targetIdx);
+                if (!Equals(this.userSessionRows[targetIdx], fresh))
+                    this.userSessionRows[targetIdx] = fresh;
+            }
+            else
+            {
+                this.userSessionRows.Insert(Math.Min(targetIdx, this.userSessionRows.Count), fresh);
+            }
+        }
+
+        if (prevSessionId.HasValue)
+        {
+            var restoredUser = this.userSessionRows.FirstOrDefault(u => u.SessionId == prevSessionId.Value);
+            if (!ReferenceEquals(SelectedUser, restoredUser))
+                SelectedUser = restoredUser;
+        }
     }
 
     private void ApplyProcessesSnapshot(IReadOnlyList<ProcessSnapshot> processes)
     {
         AllProcesses = processes;
+
+        var alivePids = new HashSet<int>(processes.Count);
+        for (int i = 0; i < processes.Count; i++)
+            alivePids.Add(processes[i].Pid);
+
+        List<int>? exitedPids = null;
+        foreach (int pid in this.processRowsByPid.Keys)
+        {
+            if (!alivePids.Contains(pid))
+            {
+                exitedPids ??= [];
+                exitedPids.Add(pid);
+            }
+        }
+        if (exitedPids is not null)
+        {
+            for (int i = 0; i < exitedPids.Count; i++)
+                this.processRowsByPid.Remove(exitedPids[i]);
+        }
+
         ApplyProcessFilter();
     }
 
@@ -517,11 +807,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         int? prevPid = SelectedProcess?.Pid;
         var src = AllProcesses;
+        IReadOnlyList<ProcessSnapshot> desired;
 
         if (UxPlusEnabled && !string.IsNullOrWhiteSpace(ProcessSearchQuery))
         {
             var q = ProcessSearchQuery.Trim();
-            FilteredProcesses = src.Where(p =>
+            desired = src.Where(p =>
                 p.DisplayImageName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 p.Pid.ToString().Contains(q, StringComparison.Ordinal) ||
                 p.UserName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
@@ -532,11 +823,176 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         else
         {
-            FilteredProcesses = src;
+            desired = src;
+        }
+
+        var orderedItems = this.showProcessesAsTree
+            ? BuildProcessTreeOrder(desired)
+            : BuildFlatProcessOrder(desired);
+
+        var desiredPids = new HashSet<int>(orderedItems.Count);
+        for (int i = 0; i < orderedItems.Count; i++)
+            desiredPids.Add(orderedItems[i].Item.Pid);
+
+        for (int i = this.filteredProcessRows.Count - 1; i >= 0; i--)
+        {
+            if (!desiredPids.Contains(this.filteredProcessRows[i].Pid))
+                this.filteredProcessRows.RemoveAt(i);
+        }
+
+        for (int targetIdx = 0; targetIdx < orderedItems.Count; targetIdx++)
+        {
+            var entry = orderedItems[targetIdx];
+            var fresh = entry.Item;
+            if (this.processRowsByPid.TryGetValue(fresh.Pid, out var existing))
+            {
+                string previousTreePrefix = fresh.TreePrefix;
+                fresh.TreePrefix = entry.Prefix;
+                existing.UpdateFrom(fresh);
+                fresh.TreePrefix = previousTreePrefix;
+
+                if (targetIdx < this.filteredProcessRows.Count && this.filteredProcessRows[targetIdx].Pid == fresh.Pid)
+                    continue;
+
+                int curIdx = FindFilteredProcessIndex(fresh.Pid, targetIdx + 1);
+                if (curIdx > targetIdx)
+                    this.filteredProcessRows.Move(curIdx, targetIdx);
+                else if (curIdx < 0)
+                    this.filteredProcessRows.Insert(Math.Min(targetIdx, this.filteredProcessRows.Count), existing);
+            }
+            else
+            {
+                var created = fresh.Clone();
+                created.TreePrefix = entry.Prefix;
+                this.processRowsByPid[fresh.Pid] = created;
+                this.filteredProcessRows.Insert(Math.Min(targetIdx, this.filteredProcessRows.Count), created);
+            }
         }
 
         if (prevPid.HasValue)
-            SelectedProcess = FilteredProcesses.FirstOrDefault(p => p.Pid == prevPid.Value);
+        {
+            var restoredProc = this.processRowsByPid.TryGetValue(prevPid.Value, out var row) && desiredPids.Contains(prevPid.Value)
+                ? row
+                : null;
+            if (!ReferenceEquals(SelectedProcess, restoredProc))
+                SelectedProcess = restoredProc;
+        }
+    }
+
+    private readonly record struct OrderedProcessEntry(ProcessSnapshot Item, string Prefix);
+
+    private static List<OrderedProcessEntry> BuildFlatProcessOrder(IReadOnlyList<ProcessSnapshot> items)
+    {
+        var result = new List<OrderedProcessEntry>(items.Count);
+        for (int i = 0; i < items.Count; i++)
+            result.Add(new OrderedProcessEntry(items[i], string.Empty));
+        return result;
+    }
+
+    private static List<OrderedProcessEntry> BuildProcessTreeOrder(IReadOnlyList<ProcessSnapshot> items)
+    {
+        var result = new List<OrderedProcessEntry>(items.Count);
+        if (items.Count == 0)
+            return result;
+
+        var byPid = new Dictionary<int, ProcessSnapshot>(items.Count);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var proc = items[i];
+            byPid.TryAdd(proc.Pid, proc);
+        }
+
+        var childrenByParent = new Dictionary<int, List<ProcessSnapshot>>();
+        var roots = new List<ProcessSnapshot>();
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var proc = items[i];
+            int parentPid = proc.ParentPid;
+            bool hasValidParent =
+                proc.Pid != 0 &&
+                parentPid > 0 &&
+                parentPid != proc.Pid &&
+                byPid.ContainsKey(parentPid) &&
+                !CreatesParentCycle(proc.Pid, parentPid, byPid);
+
+            if (hasValidParent)
+            {
+                if (!childrenByParent.TryGetValue(parentPid, out var children))
+                {
+                    children = [];
+                    childrenByParent[parentPid] = children;
+                }
+                children.Add(proc);
+            }
+            else
+            {
+                roots.Add(proc);
+            }
+        }
+
+        var visited = new HashSet<int>(items.Count);
+
+        void Traverse(ProcessSnapshot node, string ancestorGuide, bool isLast, int depth)
+        {
+            if (!visited.Add(node.Pid))
+                return;
+
+            string prefix = depth == 0
+                ? string.Empty
+                : ancestorGuide + (isLast ? "└─ " : "├─ ");
+
+            result.Add(new OrderedProcessEntry(node, prefix));
+
+            if (childrenByParent.TryGetValue(node.Pid, out var kids))
+            {
+                string nextGuide = depth == 0
+                    ? " "
+                    : ancestorGuide + (isLast ? "   " : "│  ");
+
+                for (int k = 0; k < kids.Count; k++)
+                    Traverse(kids[k], nextGuide, k == kids.Count - 1, depth + 1);
+            }
+        }
+
+        for (int r = 0; r < roots.Count; r++)
+            Traverse(roots[r], string.Empty, r == roots.Count - 1, 0);
+
+        // Safety fallback for any remaining unvisited nodes
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (!visited.Contains(items[i].Pid))
+                Traverse(items[i], string.Empty, true, 0);
+        }
+
+        return result;
+    }
+
+    private static bool CreatesParentCycle(int startPid, int candidateParentPid, Dictionary<int, ProcessSnapshot> byPid)
+    {
+        int current = candidateParentPid;
+        int maxHops = byPid.Count + 1;
+        for (int hop = 0; hop < maxHops; hop++)
+        {
+            if (current == startPid)
+                return true;
+            if (current <= 0 || !byPid.TryGetValue(current, out var parentProc))
+                return false;
+            if (parentProc.ParentPid == current)
+                return false;
+            current = parentProc.ParentPid;
+        }
+        return true;
+    }
+
+    private int FindFilteredProcessIndex(int pid, int startIndex)
+    {
+        for (int i = startIndex; i < this.filteredProcessRows.Count; i++)
+        {
+            if (this.filteredProcessRows[i].Pid == pid)
+                return i;
+        }
+        return -1;
     }
 
     private void SyncNetworkGraphs(IReadOnlyList<NetworkAdapterSnapshot> adapters)
@@ -611,6 +1067,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settings.Language = newLang;
         UpdateWindowTitle();
         UpdateStatusBarStrings();
+        foreach (var appRow in Applications)
+            appRow.NotifyLanguageChanged();
+        foreach (var svcRow in Services)
+            svcRow.NotifyLanguageChanged();
         ProcessColumnsChanged?.Invoke();
         NetworkColumnsChanged?.Invoke();
         UserColumnsChanged?.Invoke();
@@ -656,6 +1116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NetworkShowBytesSent = fresh.NetworkShowBytesSent;
         NetworkShowBytesReceived = fresh.NetworkShowBytesReceived;
         UxPlusEnabled = fresh.UxPlusEnabled;
+        ShowProcessesAsTree = fresh.ShowProcessesAsTree;
         _settings.VisibleProcessColumns = fresh.VisibleProcessColumns;
         _settings.VisibleNetworkColumns = fresh.VisibleNetworkColumns;
         _settings.VisibleUserColumns = fresh.VisibleUserColumns;

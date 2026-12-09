@@ -9,15 +9,16 @@ namespace TaskManager.Tests;
 public sealed class CoreAndEngineTests
 {
     [Fact]
-    public void ProcessColumns_HasAll31Win7Columns_And5DefaultVisible()
+    public void ProcessColumns_HasAll31Win7Columns_And6DefaultVisibleIncludingCommandLine()
     {
         Assert.Equal(31, ColumnDefinitions.ProcessColumns.Count);
         var defaults = ColumnDefinitions.ProcessColumns.Where(c => c.DefaultVisible).Select(c => c.Id).ToList();
-        Assert.Equal(5, defaults.Count);
+        Assert.Equal(6, defaults.Count);
         Assert.Contains(ProcessColumnId.ImageName, defaults);
         Assert.Contains(ProcessColumnId.UserName, defaults);
         Assert.Contains(ProcessColumnId.CpuUsage, defaults);
         Assert.Contains(ProcessColumnId.PrivateWorkingSet, defaults);
+        Assert.Contains(ProcessColumnId.CommandLine, defaults);
         Assert.Contains(ProcessColumnId.Description, defaults);
         Assert.True(ColumnDefinitions.ProcessColumns.First(c => c.Id == ProcessColumnId.ImageName).IsPinned);
     }
