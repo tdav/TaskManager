@@ -37,6 +37,7 @@ public sealed class ResourceMonitorWindow : Window
         Title = loc["ResMon_Title"];
         Width = 740;
         Height = 520;
+        MinWidth = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         _segmentsControl = new MemorySegmentsBarControl();

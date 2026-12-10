@@ -70,7 +70,7 @@ public sealed class VerticalBarMeterControl : Control
 
         context.DrawRectangle(BgBrush, BorderPen, new Rect(0, 0, w, h));
 
-        double textRegionHeight = 22.0;
+        double textRegionHeight = 25.0;
         double barTop = 8.0;
         double barBottom = Math.Max(barTop + 10, h - textRegionHeight - 4);
         double barAreaHeight = barBottom - barTop;
@@ -110,7 +110,7 @@ public sealed class VerticalBarMeterControl : Control
             CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,
             Typeface.Default,
-            12,
+            14,
             LitGreenBrush);
 
         double tx = Math.Max(2, (w - ft.Width) / 2.0);

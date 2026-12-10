@@ -34,10 +34,11 @@ dotnet run --project src/TaskManager/TaskManager.csproj -c Release
 
 Проект включает Native AOT для каждой публикации. [Рабочий процесс Native AOT](.github/workflows/native-aot.yml) собирает релизные пакеты для Windows x64, macOS Apple Silicon и Linux x64 на соответствующих ОС.
 
-Для macOS Apple Silicon нужна macOS с инструментами Xcode. Команда создаёт один исполняемый файл `artifacts/native-aot/osx-arm64/TaskManager`.
+Пакет для macOS Apple Silicon содержит приложение `TaskManager.app`. Распакуйте архив и откройте `TaskManager` двойным щелчком в Finder. Для локальной сборки нужны инструменты Xcode.
 
 ```bash
 dotnet publish src/TaskManager/TaskManager.csproj -c Release -r osx-arm64 -o artifacts/native-aot/osx-arm64
+bash scripts/package-macos.sh artifacts/native-aot/osx-arm64/TaskManager artifacts/TaskManager.app "$(dotnet msbuild src/TaskManager/TaskManager.csproj -getProperty:Version -nologo)"
 ```
 
 Для Windows x64 нужна Windows с инструментами Visual Studio для C++. Команда создаёт один исполняемый файл `artifacts/native-aot/win-x64/TaskManager.exe`.

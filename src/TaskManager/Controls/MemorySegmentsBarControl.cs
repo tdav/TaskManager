@@ -60,7 +60,7 @@ public sealed class MemorySegmentsBarControl : Control
     public long HardwareReservedMb { get => GetValue(HardwareReservedMbProperty); set => SetValue(HardwareReservedMbProperty, value); }
 
     protected override Size MeasureOverride(Size availableSize)
-        => new(Math.Max(320, double.IsInfinity(availableSize.Width) ? 560 : availableSize.Width), 158);
+        => new(Math.Max(320, double.IsInfinity(availableSize.Width) ? 560 : availableSize.Width), 202);
 
     public override void Render(DrawingContext context)
     {
@@ -90,17 +90,23 @@ public sealed class MemorySegmentsBarControl : Control
         };
 
         double lx = 4;
+        double ly = 3;
         foreach (var item in legendItems)
         {
-            context.DrawRectangle(item.Brush, null, new Rect(lx, 5, 10, 10));
-            var ft = MakeText(item.Text, 11, fgBrush);
-            context.DrawText(ft, new Point(lx + 14, 3));
+            var ft = MakeText(item.Text, 13, fgBrush);
+            if (lx > 4 && lx + ft.Width + 18 > w)
+            {
+                lx = 4;
+                ly += 21;
+            }
+            context.DrawRectangle(item.Brush, null, new Rect(lx, ly + 3, 10, 10));
+            context.DrawText(ft, new Point(lx + 14, ly));
             lx += ft.Width + 26;
         }
 
         // Row 1: 5 non-overlapping physical segments
-        double y1 = 26;
-        context.DrawText(MakeText("5 сегментов ОЗУ", 11.5, fgBrush, FontWeight.SemiBold), new Point(4, y1 + 3));
+        double y1 = ly + 23;
+        context.DrawText(MakeText("5 сегментов ОЗУ", 13.5, fgBrush, FontWeight.SemiBold), new Point(4, y1 + 3));
         context.DrawRectangle(trackBrush, borderPen, new Rect(barLeft, y1, barWidth, 22));
 
         double wInUse = barWidth * InUseMb / totalInstalled;
@@ -150,15 +156,16 @@ public sealed class MemorySegmentsBarControl : Control
         IBrush trackBrush,
         IPen borderPen)
     {
-        context.DrawText(MakeText(rowTitle, 11, fgBrush), new Point(4, y + 2));
+        context.DrawText(MakeText(rowTitle, 13, fgBrush), new Point(4, y + 2));
         context.DrawRectangle(trackBrush, borderPen, new Rect(barLeft, y, barWidth, 20));
         if (segWidth > 0.5)
             context.DrawRectangle(fill, null, new Rect(barLeft + segOffset, y + 1, Math.Max(2, segWidth), 18));
 
-        var ft = MakeText(valueLabel, 10.5, segWidth > 120 ? TextWhiteBrush : fgBrush, FontWeight.SemiBold);
+        var ft = MakeText(valueLabel, 12.5, segWidth > 120 ? TextWhiteBrush : fgBrush, FontWeight.SemiBold);
         double tx = segWidth > ft.Width + 12
             ? barLeft + segOffset + 6
             : Math.Max(barLeft + 6, barLeft + segOffset - ft.Width - 6);
+        tx = Math.Min(tx, Math.Max(barLeft + 6, barLeft + barWidth - ft.Width - 4));
         context.DrawText(ft, new Point(tx, y + 2));
     }
 
@@ -168,7 +175,7 @@ public sealed class MemorySegmentsBarControl : Control
         ctx.DrawRectangle(brush, null, new Rect(x, y + 1, w, h - 2));
         if (!string.IsNullOrEmpty(label) && w > 58)
         {
-            var ft = MakeText(label, 10.5, TextWhiteBrush, FontWeight.SemiBold);
+            var ft = MakeText(label, 12.5, TextWhiteBrush, FontWeight.SemiBold);
             if (ft.Width + 8 < w)
                 ctx.DrawText(ft, new Point(x + (w - ft.Width) / 2, y + 3));
         }

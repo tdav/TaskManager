@@ -4,10 +4,10 @@
     <Styles.Resources>
         <!-- Custom TabItem ControlTheme: no PART_SelectedPipe red line, uniform header fill, seamless -1px overlap onto content contour -->
         <ControlTheme x:Key="Win7TabItemTheme" TargetType="TabItem">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextHeaderBrush}" />
-            <Setter Property="MinHeight" Value="23" />
+            <Setter Property="MinHeight" Value="27" />
             <Setter Property="Padding" Value="10,3" />
             <Setter Property="Margin" Value="0,1,1,0" />
             <Setter Property="Background" Value="{DynamicResource Win7TabInactiveHeaderBrush}" />
@@ -106,14 +106,14 @@
 
         <!-- Custom DataGridColumnHeader ControlTheme: eliminates Fluent's 32px empty right-side SortIcon dead zone -->
         <ControlTheme x:Key="Win7ColumnHeaderTheme" TargetType="DataGridColumnHeader">
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="13.5" />
             <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{DynamicResource TextHeaderBrush}" />
             <Setter Property="Background" Value="{DynamicResource Win7HeaderNormalBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource HeaderBorderBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Padding" Value="5,2,4,2" />
-            <Setter Property="MinHeight" Value="23" />
+            <Setter Property="MinHeight" Value="27" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -181,7 +181,7 @@
         <Setter Property="Background" Value="{DynamicResource WindowBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontFamily" Value="Segoe UI, Inter, sans-serif" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="14" />
     </Style>
 
     <!-- Top Menu Strip -->
@@ -189,13 +189,13 @@
         <Setter Property="Background" Value="{DynamicResource MenuBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource MenuBorderBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
-        <Setter Property="Height" Value="22" />
+        <Setter Property="MinHeight" Value="27" />
         <Setter Property="Padding" Value="2,0" />
     </Style>
 
     <Style Selector="Menu.win7menu > MenuItem">
         <Setter Property="Padding" Value="7,2" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
@@ -210,10 +210,10 @@
 
     <!-- PushButton -->
     <Style Selector="Button.win7btn">
-        <Setter Property="MinHeight" Value="23" />
+        <Setter Property="MinHeight" Value="27" />
         <Setter Property="MinWidth" Value="78" />
         <Setter Property="Padding" Value="10,2" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -239,9 +239,9 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="GridLinesVisibility" Value="None" />
         <Setter Property="HeadersVisibility" Value="Column" />
-        <Setter Property="RowHeight" Value="20" />
-        <Setter Property="ColumnHeaderHeight" Value="23" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="RowHeight" Value="24" />
+        <Setter Property="ColumnHeaderHeight" Value="27" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="CanUserReorderColumns" Value="True" />
         <Setter Property="CanUserResizeColumns" Value="True" />
         <Setter Property="CanUserSortColumns" Value="True" />
@@ -252,8 +252,8 @@
     </Style>
 
     <Style Selector="DataGrid.win7grid DataGridCell">
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="MinHeight" Value="20" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="24" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Padding" Value="2,0" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />

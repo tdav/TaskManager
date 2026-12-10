@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -322,11 +323,14 @@ public partial class MainWindow : Window
         {
             if (!map.TryGetValue(id, out var desc)) continue;
 
+            string title = loc[desc.TitleKey];
+            var headerText = new FormattedText(title, CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight, new Typeface(grid.FontFamily), grid.FontSize, Brushes.Black);
             var col = new DataGridTemplateColumn
             {
-                Header = loc[desc.TitleKey],
+                Header = title,
                 Tag = desc.Id,
-                Width = new DataGridLength(desc.DefaultWidth),
+                Width = new DataGridLength(Math.Max(desc.DefaultWidth, Math.Ceiling(headerText.Width) + 24)),
                 MinWidth = 24,
                 CanUserSort = true,
                 CanUserReorder = !desc.IsPinned,

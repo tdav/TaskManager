@@ -497,8 +497,7 @@ public static class TaskManagerDialogs
                     Content = new SelectableTextBlock
                     {
                         Text = text,
-                        TextWrapping = TextWrapping.Wrap,
-                        LineHeight = 19
+                        TextWrapping = TextWrapping.Wrap
                     }
                 }
             }

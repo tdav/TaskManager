@@ -129,6 +129,9 @@ public sealed class MainWindowHeadlessUiTests
             // 2. Enable all 31 Process columns & all 26 Networking columns dynamically
             var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
             Assert.Equal(6, procGrid.Columns.Count);
+            Assert.Equal(14, procGrid.FontSize);
+            Assert.True(procGrid.RowHeight >= 24);
+            Assert.True(procGrid.ColumnHeaderHeight >= 27);
             Assert.Contains(procGrid.Columns, c => c.Tag is ProcessColumnId id && id == ProcessColumnId.CommandLine);
             settings.VisibleProcessColumns = CoreColumns.ProcessColumns.Select(c => c.Id).ToList();
             window.RebuildProcessColumns();
@@ -157,6 +160,7 @@ public sealed class MainWindowHeadlessUiTests
             var statusBar = window.FindControl<Border>("BottomStatusBar")!;
             Assert.True(topMenu.IsVisible);
             Assert.True(statusBar.IsVisible);
+            Assert.True(statusBar.Bounds.Height >= 27);
 
             vm.ToggleTinyFootprint();
             Dispatcher.UIThread.RunJobs();

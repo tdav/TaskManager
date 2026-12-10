@@ -183,6 +183,7 @@ public sealed class OscilloscopeGraphControl : Control
                 DrawSeries(context, SecondaryValues, maxScale, w, h, RedPen, KernelFillBrush);
 
             // 4. Optional top-left / top-right labels
+            double labelRight = 4;
             if (!string.IsNullOrWhiteSpace(OverlayLabel))
             {
                 var ft = new FormattedText(
@@ -190,10 +191,14 @@ public sealed class OscilloscopeGraphControl : Control
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     Typeface.Default,
-                    11,
+                    13,
                     OverlayTextBrush);
-                context.DrawRectangle(OverlayBgBrush, null, new Rect(4, 3, ft.Width + 8, ft.Height + 2));
-                context.DrawText(ft, new Point(8, 4));
+                if (ft.Width + 16 <= w && ft.Height + 5 <= h)
+                {
+                    labelRight = ft.Width + 12;
+                    context.DrawRectangle(OverlayBgBrush, null, new Rect(4, 3, ft.Width + 8, ft.Height + 2));
+                    context.DrawText(ft, new Point(8, 4));
+                }
             }
 
             string? badge = ScaleBadge;
@@ -207,11 +212,14 @@ public sealed class OscilloscopeGraphControl : Control
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     Typeface.Default,
-                    10.5,
+                    12.5,
                     OverlayTextBrush);
-                double bx = Math.Max(4, w - ft.Width - 12);
-                context.DrawRectangle(OverlayBgBrush, null, new Rect(bx, 3, ft.Width + 8, ft.Height + 2));
-                context.DrawText(ft, new Point(bx + 4, 4));
+                double bx = w - ft.Width - 12;
+                if (bx >= labelRight && ft.Height + 5 <= h)
+                {
+                    context.DrawRectangle(OverlayBgBrush, null, new Rect(bx, 3, ft.Width + 8, ft.Height + 2));
+                    context.DrawText(ft, new Point(bx + 4, 4));
+                }
             }
         }
     }

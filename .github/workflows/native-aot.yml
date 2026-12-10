@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'scripts/package-macos.sh'
       - 'Directory.Build.props'
       - '.github/workflows/native-aot.yml'
   workflow_dispatch:
@@ -54,6 +55,14 @@ jobs:
           }
           if ($env:RID -eq 'win-x64') {
             $asset = $executable
+          } elseif ($env:RID -eq 'osx-arm64') {
+            $version = dotnet msbuild src/TaskManager/TaskManager.csproj -getProperty:Version -nologo
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            bash scripts/package-macos.sh $executable artifacts/TaskManager.app $version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $asset = "artifacts/TaskManager-$env:RID.tar.gz"
+            tar -czf $asset -C artifacts TaskManager.app
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             $asset = "artifacts/TaskManager-$env:RID.tar.gz"
             tar -czf $asset -C $publishDir .
