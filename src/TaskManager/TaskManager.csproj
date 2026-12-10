@@ -9,6 +9,7 @@
 
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == '' and ('$(RuntimeIdentifier)' == 'osx-arm64' or '$(RuntimeIdentifier)' == 'osx-x64')">14.0</AppleMinOSVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(PublishAot)' == 'true' and ('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'osx-arm64' or '$(RuntimeIdentifier)' == 'osx-x64')">
@@ -39,4 +40,10 @@
     <ProjectReference Include="..\TaskManager.Platform.Linux\TaskManager.Platform.Linux.csproj" />
     <ProjectReference Include="..\TaskManager.Platform.MacOS\TaskManager.Platform.MacOS.csproj" />
   </ItemGroup>
+
+  <Target Name="ExcludeNativeAotPublishPdbs" AfterTargets="NativeCompile" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>
