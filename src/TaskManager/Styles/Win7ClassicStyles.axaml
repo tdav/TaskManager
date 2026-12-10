@@ -259,6 +259,11 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
+    <Style Selector="DataGrid.win7grid DataGridCell TextBlock" x:DataType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="ToolTip.Tip" Value="{CompiledBinding $self.Text}" />
+    </Style>
+
     <Style Selector="DataGrid.win7grid DataGridCell:current /template/ Grid#FocusVisual">
         <Setter Property="IsVisible" Value="False" />
     </Style>
