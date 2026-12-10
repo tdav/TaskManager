@@ -43,6 +43,8 @@ dotnet publish src/TaskManager/TaskManager.csproj -c Release -r osx-arm64 -p:Pub
 
 Для Windows x64 нужна Windows с инструментами Visual Studio для C++. Команда создаёт `artifacts/native-aot/win-x64/TaskManager.exe`. Рабочий процесс [Windows Native AOT](.github/workflows/native-aot.yml) проверяет, что это единственный файл публикации, и загружает его в артефакты GitHub Actions.
 
+Для запуска `TaskManager.exe` на Windows требуется `VCRUNTIME140.dll` из [Microsoft Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/).
+
 ```powershell
 dotnet publish src/TaskManager/TaskManager.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/native-aot/win-x64
 ```
