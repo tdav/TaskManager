@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - 'src/**'
-      - 'scripts/package-macos.sh'
+      - 'scripts/**'
       - 'Directory.Build.props'
       - '.github/workflows/native-aot.yml'
   workflow_dispatch:
@@ -65,6 +65,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             $asset = "artifacts/TaskManager-$env:RID.tar.gz"
+            bash -n "$publishDir/install-linux-desktop.sh"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (!(Test-Path (Join-Path $publishDir 'TaskManager-256.png') -PathType Leaf)) {
+              throw 'Missing Linux launcher icon.'
+            }
             tar -czf $asset -C $publishDir .
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

@@ -178,6 +178,7 @@
 
     <!-- Windows 7 Aero / Dark Mode Adaptive Visual Language -->
     <Style Selector="Window">
+        <Setter Property="Icon" Value="{DynamicResource TaskManagerIcon}" />
         <Setter Property="Background" Value="{DynamicResource WindowBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontFamily" Value="Segoe UI, Inter, sans-serif" />

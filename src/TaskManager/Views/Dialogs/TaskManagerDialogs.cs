@@ -460,8 +460,8 @@ public static class TaskManagerDialogs
         string title = isAbout ? loc["Menu_Help_About"] : loc["Menu_Help_Topics"];
         string text = isAbout
             ? (ru
-                ? $"Кроссплатформенный Диспетчер задач (архитектура Windows 7)\nСтек: C# / .NET 11 (net11.0) + Avalonia UI 12.2\nПлатформа: {platformName}\n\nРеализованы все 6 вкладок, 31 столбец процессов, 26 столбцов сети, 11 показателей быстродействия, 5-сегментный Монитор ресурсов, живая гистограмма ЦП в трее и режим Tiny Footprint."
-                : $"Cross-Platform Task Manager (Windows 7 Architecture)\nStack: C# / .NET 11 (net11.0) + Avalonia UI 12.2\nPlatform: {platformName}\n\nIncludes all 6 classic tabs, 31 Process columns, 26 Networking columns, 11 Performance metrics, 5-segment Resource Monitor, live Tray CPU histogram, and Tiny Footprint Mode.")
+                ? $"Кроссплатформенный Диспетчер задач (архитектура Windows 7)\nСтек: C# / .NET 11 (net11.0) + Avalonia UI 12.2\nПлатформа: {platformName}\n\nРеализованы все 6 вкладок, 31 столбец процессов, 26 столбцов сети, 11 показателей быстродействия, 5-сегментный Монитор ресурсов, значок в трее с загрузкой ЦП в подсказке и режим Tiny Footprint."
+                : $"Cross-Platform Task Manager (Windows 7 Architecture)\nStack: C# / .NET 11 (net11.0) + Avalonia UI 12.2\nPlatform: {platformName}\n\nIncludes all 6 classic tabs, 31 Process columns, 26 Networking columns, 11 Performance metrics, 5-segment Resource Monitor, a tray icon with live CPU usage in its tooltip, and Tiny Footprint Mode.")
             : (ru
                 ? "Горячие клавиши и приёмы Диспетчера задач Windows 7:\n" +
                   "• F5 — Внеочередное обновление всех показателей\n" +

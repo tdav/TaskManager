@@ -13,6 +13,10 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' or $(RuntimeIdentifier.StartsWith('win-'))">
+    <ApplicationIcon>Assets/Icons/TaskManager.ico</ApplicationIcon>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == '' and ('$(RuntimeIdentifier)' == 'osx-arm64' or '$(RuntimeIdentifier)' == 'osx-x64')">14.0</AppleMinOSVersion>
@@ -25,7 +29,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets/Icons/TaskManager-32.png;Assets/Icons/TaskManager-256.png" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-'))">
+    <None Update="Assets/Icons/TaskManager-256.png" TargetPath="TaskManager-256.png" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../scripts/install-linux-desktop.sh" Link="install-linux-desktop.sh" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

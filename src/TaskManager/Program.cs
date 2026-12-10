@@ -26,6 +26,7 @@ public static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .With(new X11PlatformOptions { WmClass = "com.github.tdav.taskmanager" })
             .WithInterFont()
             .LogToTrace();
 }

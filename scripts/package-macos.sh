@@ -14,8 +14,10 @@ if [[ ! -f $executable || ! -x $executable || $bundle != *.app || ! $version =~ 
     exit 2
 fi
 
-mkdir -p "$bundle/Contents/MacOS"
+script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 install -m 755 "$executable" "$bundle/Contents/MacOS/TaskManager"
+install -m 644 "$script_dir/../src/TaskManager/Assets/Icons/TaskManager.icns" "$bundle/Contents/Resources/TaskManager.icns"
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,6 +27,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key><string>TaskManager</string>
     <key>CFBundleDisplayName</key><string>TaskManager</string>
     <key>CFBundleExecutable</key><string>TaskManager</string>
+    <key>CFBundleIconFile</key><string>TaskManager.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>

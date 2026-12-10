@@ -95,7 +95,7 @@ public sealed class MainWindowHeadlessUiTests
     }
 
     [AvaloniaFact]
-    public void MainWindow_ContextMenus_31And26Columns_CtrlFreeze_TinyFootprint_AndTrayRender()
+    public void MainWindow_ContextMenus_31And26Columns_CtrlFreeze_TinyFootprint_AndAppIcon()
     {
         string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
         try
@@ -173,10 +173,19 @@ public sealed class MainWindowHeadlessUiTests
             Assert.True(topMenu.IsVisible);
             Assert.Equal(WindowDecorations.Full, window.WindowDecorations);
 
-            // 5. Tray histogram icon renders 32x32 bitmap cleanly
-            using var trayBmp = TrayHistogramRenderer.RenderCpuBitmap([12, 35, 64, 48], [4, 10, 22, 15], 48, showKernelTimes: true);
-            Assert.Equal(32, trayBmp.PixelSize.Width);
-            Assert.Equal(32, trayBmp.PixelSize.Height);
+            // 5. Windows share the branded icon supplied by the application.
+            var icon = Assert.IsType<WindowIcon>(Avalonia.Application.Current!.Resources["TaskManagerIcon"]);
+            Assert.Same(icon, window.Icon);
+            var dialog = new Window();
+            dialog.Show();
+            try
+            {
+                Assert.Same(icon, dialog.Icon);
+            }
+            finally
+            {
+                dialog.Close();
+            }
 
             var frame = window.CaptureRenderedFrame();
             Assert.NotNull(frame);

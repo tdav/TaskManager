@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using TaskManager.Services;
 using TaskManager.ViewModels;
 using TaskManager.Views;
@@ -18,9 +20,17 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        Resources["TaskManagerIcon"] = LoadIcon("TaskManager-256.png");
 #if DEBUG
         this.AttachDeveloperTools();
 #endif
+    }
+
+    private static WindowIcon LoadIcon(string fileName)
+    {
+        using var stream = AssetLoader.Open(new Uri($"avares://TaskManager/Assets/Icons/{fileName}"));
+        using var bitmap = new Bitmap(stream);
+        return new WindowIcon(bitmap);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -69,9 +79,6 @@ public partial class App : Application
         try
         {
             var loc = Localizer.Instance;
-            var initialIcon = TrayHistogramRenderer.CreateTrayWindowIcon([], [], 0, vm.ShowKernelTimes);
-            mainWindow.Icon = initialIcon;
-
             var restoreItem = new NativeMenuItem(loc["Tray_Restore"]);
             restoreItem.Click += (_, _) => mainWindow.RestoreFromTray();
 
@@ -101,8 +108,8 @@ public partial class App : Application
 
             _trayIcon = new TrayIcon
             {
-                Icon = initialIcon,
-                ToolTipText = "Диспетчер задач — Загрузка ЦП: 0%",
+                Icon = LoadIcon("TaskManager-32.png"),
+                ToolTipText = vm.WindowTitle,
                 Menu = menu,
                 IsVisible = true
             };
@@ -110,19 +117,12 @@ public partial class App : Application
 
             TrayIcon.SetIcons(this, [_trayIcon]);
 
-            vm.TickUpdated += snap =>
+            vm.TickUpdated += _ =>
             {
                 try
                 {
-                    var icon = TrayHistogramRenderer.CreateTrayWindowIcon(
-                        snap.CpuTotalHistory,
-                        snap.CpuKernelHistory,
-                        snap.Performance.TotalCpuPercent,
-                        vm.ShowKernelTimes);
-                    mainWindow.Icon = icon;
                     if (_trayIcon is not null)
                     {
-                        _trayIcon.Icon = icon;
                         _trayIcon.ToolTipText = $"{vm.WindowTitle}\n{vm.StatusCpuText} | {vm.StatusMemoryText}";
                     }
                     topItem.IsChecked = vm.AlwaysOnTop;
