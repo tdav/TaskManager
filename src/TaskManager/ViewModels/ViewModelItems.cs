@@ -2,7 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using TaskManager.Core.Localization;
 using TaskManager.Core.Models;
 
-namespace TaskManager.App.ViewModels;
+namespace TaskManager.ViewModels;
 
 public sealed partial class ApplicationRowViewModel : ObservableObject
 {

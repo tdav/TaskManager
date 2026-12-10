@@ -10,7 +10,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskManager.Platform.Linux"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskManager.Platform.MacOS", "src\TaskManager.Platform.MacOS\TaskManager.Platform.MacOS.csproj", "{A1000001-0000-4000-8000-000000000004}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskManager.App", "src\TaskManager.App\TaskManager.App.csproj", "{A1000001-0000-4000-8000-000000000005}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskManager", "src\TaskManager\TaskManager.csproj", "{A1000001-0000-4000-8000-000000000005}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskManager.Tests", "tests\TaskManager.Tests\TaskManager.Tests.csproj", "{A1000001-0000-4000-8000-000000000006}"
 EndProject

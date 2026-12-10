@@ -25,6 +25,6 @@
     <ProjectReference Include="..\..\src\TaskManager.Platform.Windows\TaskManager.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\TaskManager.Platform.Linux\TaskManager.Platform.Linux.csproj" />
     <ProjectReference Include="..\..\src\TaskManager.Platform.MacOS\TaskManager.Platform.MacOS.csproj" />
-    <ProjectReference Include="..\..\src\TaskManager.App\TaskManager.App.csproj" />
+    <ProjectReference Include="..\..\src\TaskManager\TaskManager.csproj" />
   </ItemGroup>
 </Project>

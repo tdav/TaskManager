@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 
-namespace TaskManager.App;
+namespace TaskManager;
 
 public static class Program
 {

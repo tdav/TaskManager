@@ -1,0 +1,35 @@
+name: Windows Native AOT
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'Directory.Build.props'
+      - '.github/workflows/native-aot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.100'
+      - name: Publish TaskManager.exe
+        shell: pwsh
+        run: |
+          dotnet publish src/TaskManager/TaskManager.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/native-aot/win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $output = @(Get-ChildItem artifacts/native-aot/win-x64 -Force)
+          if ($output.Count -ne 1 -or $output[0].PSIsContainer -or $output[0].Name -cne 'TaskManager.exe') {
+            throw 'Expected TaskManager.exe as the only publish output.'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaskManager-native-aot-win-x64
+          path: artifacts/native-aot/win-x64/TaskManager.exe
+          if-no-files-found: error

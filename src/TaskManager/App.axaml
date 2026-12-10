@@ -1,6 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="TaskManager.App.App"
+             x:Class="TaskManager.App"
              RequestedThemeVariant="Light">
 
     <Application.Resources>
@@ -176,6 +176,6 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
-        <StyleInclude Source="avares://TaskManager.App/Styles/Win7ClassicStyles.axaml" />
+        <StyleInclude Source="avares://TaskManager/Styles/Win7ClassicStyles.axaml" />
     </Application.Styles>
 </Application>

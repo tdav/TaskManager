@@ -2,13 +2,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using TaskManager.App.Services;
-using TaskManager.App.ViewModels;
-using TaskManager.App.Views;
+using TaskManager.Services;
+using TaskManager.ViewModels;
+using TaskManager.Views;
 using TaskManager.Core.Localization;
 using TaskManager.Core.Services;
 
-namespace TaskManager.App;
+namespace TaskManager;
 
 public partial class App : Application
 {

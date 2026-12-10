@@ -5,10 +5,10 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using TaskManager.App.Services;
-using TaskManager.App.ViewModels;
-using TaskManager.App.Views;
-using TaskManager.App.Views.Dialogs;
+using TaskManager.Services;
+using TaskManager.ViewModels;
+using TaskManager.Views;
+using TaskManager.Views.Dialogs;
 using TaskManager.Core.Interfaces;
 using TaskManager.Core.Models;
 using TaskManager.Core.Services;
@@ -391,7 +391,7 @@ public sealed class MainWindowHeadlessUiTests
 
             var perfGrid = window.FindControl<Grid>("PerformanceRootGrid")!;
             var coreOscilloscopes = perfGrid.GetVisualDescendants()
-                .OfType<TaskManager.App.Controls.OscilloscopeGraphControl>()
+                .OfType<TaskManager.Controls.OscilloscopeGraphControl>()
                 .Where(g => g.IsVisible)
                 .ToList();
             Assert.NotEmpty(coreOscilloscopes);

@@ -9,7 +9,7 @@ using TaskManager.Core.Localization;
 using TaskManager.Core.Models;
 using CoreColumns = TaskManager.Core.Models.ColumnDefinitions;
 
-namespace TaskManager.App.Views.Dialogs;
+namespace TaskManager.Views.Dialogs;
 
 public static class TaskManagerDialogs
 {

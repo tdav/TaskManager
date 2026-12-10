@@ -5,7 +5,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using TaskManager.Core.Localization;
 
-namespace TaskManager.App.Controls;
+namespace TaskManager.Controls;
 
 /// <summary>
 /// Interactive visual reproduction of the 5-segment Windows 7 Physical Memory diagram from PDF p. 27,

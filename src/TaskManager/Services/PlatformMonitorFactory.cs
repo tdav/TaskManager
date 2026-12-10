@@ -3,7 +3,7 @@ using TaskManager.Platform.Linux;
 using TaskManager.Platform.MacOS;
 using TaskManager.Platform.Windows;
 
-namespace TaskManager.App.Services;
+namespace TaskManager.Services;
 
 public static class PlatformMonitorFactory
 {

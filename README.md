@@ -27,10 +27,22 @@
 dotnet test TaskManager.sln -c Release
 
 # Запуск приложения
-dotnet run --project src/TaskManager.App/TaskManager.App.csproj -c Release
+dotnet run --project src/TaskManager/TaskManager.csproj -c Release
 
-# Публикация под Windows, Linux и macOS
-dotnet publish src/TaskManager.App/TaskManager.App.csproj -c Release -r win-x64 -o artifacts/win-x64
-dotnet publish src/TaskManager.App/TaskManager.App.csproj -c Release -r linux-x64 --self-contained true -o artifacts/linux-x64
-dotnet publish src/TaskManager.App/TaskManager.App.csproj -c Release -r osx-arm64 -o artifacts/osx-arm64
+# Linux x64
+dotnet publish src/TaskManager/TaskManager.csproj -c Release -r linux-x64 --self-contained true -o artifacts/linux-x64
+```
+
+## Публикация Native AOT
+
+Для macOS Apple Silicon нужна macOS с инструментами Xcode. Команда создаёт один исполняемый файл `artifacts/native-aot/osx-arm64/TaskManager`.
+
+```bash
+dotnet publish src/TaskManager/TaskManager.csproj -c Release -r osx-arm64 -p:PublishAot=true -o artifacts/native-aot/osx-arm64
+```
+
+Для Windows x64 нужна Windows с инструментами Visual Studio для C++. Команда создаёт `artifacts/native-aot/win-x64/TaskManager.exe`. Рабочий процесс [Windows Native AOT](.github/workflows/native-aot.yml) проверяет, что это единственный файл публикации, и загружает его в артефакты GitHub Actions.
+
+```powershell
+dotnet publish src/TaskManager/TaskManager.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/native-aot/win-x64
 ```

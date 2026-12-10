@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Headless;
-using TaskManager.App;
 using TaskManager.Tests;
 
 [assembly: AvaloniaTestApplication(typeof(TestAppBuilder))]
@@ -11,7 +10,7 @@ namespace TaskManager.Tests;
 public sealed class TestAppBuilder
 {
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<TaskManager.App.App>()
+        => AppBuilder.Configure<App>()
             .UseSkia()
             .UseHarfBuzz()
             .WithInterFont()

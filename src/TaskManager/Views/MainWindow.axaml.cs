@@ -7,14 +7,14 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
-using TaskManager.App.Controls;
-using TaskManager.App.ViewModels;
-using TaskManager.App.Views.Dialogs;
+using TaskManager.Controls;
+using TaskManager.ViewModels;
+using TaskManager.Views.Dialogs;
 using TaskManager.Core.Localization;
 using TaskManager.Core.Models;
 using CoreColumns = TaskManager.Core.Models.ColumnDefinitions;
 
-namespace TaskManager.App.Views;
+namespace TaskManager.Views;
 
 public partial class MainWindow : Window
 {

@@ -1,4 +1,4 @@
-using TaskManager.App.Services;
+using TaskManager.Services;
 using Xunit;
 
 namespace TaskManager.Tests;

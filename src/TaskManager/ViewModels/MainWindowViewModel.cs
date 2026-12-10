@@ -10,7 +10,7 @@ using TaskManager.Core.Localization;
 using TaskManager.Core.Models;
 using TaskManager.Core.Services;
 
-namespace TaskManager.App.ViewModels;
+namespace TaskManager.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {

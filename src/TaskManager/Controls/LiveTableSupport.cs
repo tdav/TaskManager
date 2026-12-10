@@ -10,7 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TaskManager.Core.Localization;
 
-namespace TaskManager.App.Controls;
+namespace TaskManager.Controls;
 
 /// <summary>
 /// Lightweight virtualized DataGrid cell presenter that updates formatted text in-place

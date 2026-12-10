@@ -82,12 +82,6 @@ public sealed class TaskManagerSettings
 
 public sealed class SettingsService
 {
-    private static readonly JsonSerializerOptions JsonOpts = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     private readonly string _settingsPath;
 
     public SettingsService(string? customPath = null)
@@ -115,7 +109,7 @@ public sealed class SettingsService
             if (File.Exists(_settingsPath))
             {
                 var json = File.ReadAllText(_settingsPath);
-                var loaded = JsonSerializer.Deserialize<TaskManagerSettings>(json, JsonOpts);
+                var loaded = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.TaskManagerSettings);
                 if (loaded is not null)
                 {
                     loaded.Normalize();
@@ -140,7 +134,7 @@ public sealed class SettingsService
             var dir = Path.GetDirectoryName(_settingsPath);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
-            var json = JsonSerializer.Serialize(settings, JsonOpts);
+            var json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.TaskManagerSettings);
             File.WriteAllText(_settingsPath, json);
         }
         catch
@@ -166,3 +160,7 @@ public sealed class SettingsService
         return fresh;
     }
 }
+
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(TaskManagerSettings))]
+internal partial class SettingsJsonContext : JsonSerializerContext;

@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 
-namespace TaskManager.App.Services;
+namespace TaskManager.Services;
 
 public static class TrayHistogramRenderer
 {

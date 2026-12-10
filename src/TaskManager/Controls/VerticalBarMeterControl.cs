@@ -3,7 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 
-namespace TaskManager.App.Controls;
+namespace TaskManager.Controls;
 
 /// <summary>
 /// Classic Windows 7 Task Manager vertical dual-column segmented LED bar gauge

@@ -5,13 +5,13 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
-using TaskManager.App.Controls;
-using TaskManager.App.ViewModels;
+using TaskManager.Controls;
+using TaskManager.ViewModels;
 using TaskManager.Core.Localization;
 using TaskManager.Core.Models;
 using CoreColumns = TaskManager.Core.Models.ColumnDefinitions;
 
-namespace TaskManager.App.Views.Dialogs;
+namespace TaskManager.Views.Dialogs;
 
 /// <summary>
 /// Cross-platform Resource Monitor window featuring the interactive 5-segment Physical Memory
