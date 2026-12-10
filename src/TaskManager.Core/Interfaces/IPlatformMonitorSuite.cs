@@ -25,6 +25,7 @@ public interface IPerformanceProvider
 
 public interface IWindowProvider
 {
+    bool ShowEmptyApplicationsTab => true;
     IReadOnlyList<AppWindowInfo> GetApplicationWindows();
     OperationResult EndWindowTask(nint windowHandle, int ownerPid, bool forceIfHung);
     OperationResult SwitchToWindow(nint windowHandle);

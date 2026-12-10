@@ -60,10 +60,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _selectedTabIndex;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsApplicationsTabVisible))]
+    private bool _hasApplicationsTab;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNormalChromeVisible))]
+    [NotifyPropertyChangedFor(nameof(IsApplicationsTabVisible))]
     private bool _isTinyFootprintMode;
 
     public bool IsNormalChromeVisible => !IsTinyFootprintMode;
+    public bool IsApplicationsTabVisible => HasApplicationsTab && IsNormalChromeVisible;
 
     [ObservableProperty]
     private bool _alwaysOnTop;
@@ -298,7 +304,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settings = settings;
 
         Loc.Language = _settings.Language;
+        _hasApplicationsTab = Platform.Windows.ShowEmptyApplicationsTab;
         _selectedTabIndex = Math.Clamp(_settings.LastSelectedTabIndex, 0, 4);
+        if (!_hasApplicationsTab && _selectedTabIndex == 0)
+            _selectedTabIndex = 1;
         _alwaysOnTop = _settings.AlwaysOnTop;
         _minimizeOnUse = _settings.MinimizeOnUse;
         _hideWhenMinimized = _settings.HideWhenMinimized;
@@ -332,6 +341,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settings.LastSelectedTabIndex = value;
         if (value == 4)
             _engine.ActivateNetworkTab();
+    }
+
+    public void CycleTab(int step)
+    {
+        int nextTab = (SelectedTabIndex + step + 5) % 5;
+        SelectedTabIndex = nextTab == 0 && !HasApplicationsTab
+            ? (nextTab + step + 5) % 5
+            : nextTab;
     }
 
     partial void OnAlwaysOnTopChanged(bool value) => _settings.AlwaysOnTop = value;
@@ -484,6 +501,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void ApplySnapshotOnUiThread(MonitoringTickSnapshot snap, bool forceEvenIfFrozen = false)
     {
         LatestSnapshot = snap;
+        bool hasApplicationsTab = Platform.Windows.ShowEmptyApplicationsTab || snap.Applications.Count != 0;
+        if (!hasApplicationsTab && IsApplicationsTab)
+            SelectedTabIndex = 1;
+        HasApplicationsTab = hasApplicationsTab;
         GridScrollOffset = (GridScrollOffset + 3) % 12;
 
         // 1. Performance & Status Bar ALWAYS update even if Ctrl is held on Processes table (PDF p. 10)
@@ -564,7 +585,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SyncServices(snap.Services);
 
             // 5. Networking
-            SyncNetworkAdapters(snap.NetworkAdapters);
+            SyncNetworkAdapters(snap.NetworkAdapters.Where(adapter => adapter.IsOperational).ToArray());
 
             // 6. Users
             SyncUsers(snap.Users);
@@ -734,10 +755,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (prevNetId is not null &&
-            this.networkRowsById.TryGetValue(prevNetId, out var restoredNet) &&
-            !ReferenceEquals(SelectedNetworkAdapter, restoredNet))
+        if (prevNetId is not null)
         {
+            this.networkRowsById.TryGetValue(prevNetId, out var restoredNet);
             SelectedNetworkAdapter = restoredNet;
         }
     }

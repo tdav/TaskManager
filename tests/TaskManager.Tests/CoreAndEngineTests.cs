@@ -125,6 +125,9 @@ public sealed class CoreAndEngineTests
 
 internal sealed class FakePlatformMonitorSuite : IPlatformMonitorSuite, IProcessProvider, IPerformanceProvider, IWindowProvider, IServiceProviderBackend, INetworkProvider, IUserSessionProvider
 {
+    public bool ShowEmptyApplicationsTab { get; init; } = true;
+    public bool HasApplicationWindows { get; set; } = true;
+    public IReadOnlyList<NetworkAdapterRawSample>? NetworkSamples { get; set; }
     private int _tick;
 
     public string PlatformName => "FakeTestOS";
@@ -196,8 +199,9 @@ internal sealed class FakePlatformMonitorSuite : IPlatformMonitorSuite, IProcess
         CommitLimitMb = 8044
     };
 
-    public IReadOnlyList<AppWindowInfo> GetApplicationWindows() =>
-        [new AppWindowInfo(1001, "Document - Notepad", AppWindowStatus.Running, 4200, "notepad")];
+    public IReadOnlyList<AppWindowInfo> GetApplicationWindows() => HasApplicationWindows
+        ? [new AppWindowInfo(1001, "Document - Notepad", AppWindowStatus.Running, 4200, "notepad")]
+        : [];
 
     public IReadOnlyList<ServiceInfo> GetServices() =>
     [
@@ -205,7 +209,7 @@ internal sealed class FakePlatformMonitorSuite : IPlatformMonitorSuite, IProcess
         new ServiceInfo("bits", 4200, "Background Intelligent Transfer Service", ServiceRunStatus.Running, "netsvcs")
     ];
 
-    public IReadOnlyList<NetworkAdapterRawSample> GetNetworkAdapters() =>
+    public IReadOnlyList<NetworkAdapterRawSample> GetNetworkAdapters() => NetworkSamples ??
     [
         new NetworkAdapterRawSample
         {

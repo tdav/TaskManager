@@ -7,6 +7,12 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true' or '$(RuntimeIdentifier)' != ''">
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(PublishRuntimeIdentifier)' != ''">$(PublishRuntimeIdentifier)</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == '' and ('$(RuntimeIdentifier)' == 'osx-arm64' or '$(RuntimeIdentifier)' == 'osx-x64')">14.0</AppleMinOSVersion>
@@ -40,6 +46,10 @@
     <ProjectReference Include="..\TaskManager.Platform.Linux\TaskManager.Platform.Linux.csproj" />
     <ProjectReference Include="..\TaskManager.Platform.MacOS\TaskManager.Platform.MacOS.csproj" />
   </ItemGroup>
+
+  <Target Name="RequireNativeAotForPublish" BeforeTargets="PrepareForPublish">
+    <Error Condition="'$(PublishAot)' != 'true'" Text="TaskManager publishes with Native AOT. Use dotnet publish on the target operating system." />
+  </Target>
 
   <Target Name="ExcludeNativeAotPublishPdbs" AfterTargets="NativeCompile" Condition="'$(PublishAot)' == 'true'">
     <ItemGroup>

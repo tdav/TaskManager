@@ -20,6 +20,81 @@ namespace TaskManager.Tests;
 public sealed class MainWindowHeadlessUiTests
 {
     [AvaloniaFact]
+    public void ApplicationsTab_HidesWhenEmptyOnMacAndRestoresWhenWindowsAppear()
+    {
+        var platform = new FakePlatformMonitorSuite { ShowEmptyApplicationsTab = false, HasApplicationWindows = false };
+        var engine = new MonitoringEngine(platform);
+        var configPath = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
+        using var vm = new MainWindowViewModel(engine, new SettingsService(configPath), new TaskManagerSettings(), startTimer: false);
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+        try
+        {
+            var tabs = window.FindControl<TabControl>("MainTabs")!;
+            var applications = Assert.IsType<TabItem>(tabs.Items[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(applications.IsVisible);
+            Assert.Equal(1, tabs.SelectedIndex);
+            vm.CycleTab(-1);
+            Assert.Equal(4, tabs.SelectedIndex);
+            vm.CycleTab(1);
+            Assert.Equal(1, tabs.SelectedIndex);
+
+            platform.HasApplicationWindows = true;
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, false), true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(applications.IsVisible);
+
+            vm.SelectedTabIndex = 0;
+            platform.HasApplicationWindows = false;
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, false), true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(applications.IsVisible);
+            Assert.Equal(1, tabs.SelectedIndex);
+            Assert.False(window.FindControl<MenuItem>("WindowsTopMenu")!.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(configPath);
+        }
+    }
+
+    [AvaloniaFact]
+    public void NetworkingTable_FiltersByConnectionStatusAndKeepsIdleAdapters()
+    {
+        var connected = new NetworkAdapterRawSample { AdapterId = "wifi", AdapterName = "Wi-Fi", IsOperational = true };
+        var disconnected = new NetworkAdapterRawSample { AdapterId = "ethernet", AdapterName = "Ethernet" };
+        var platform = new FakePlatformMonitorSuite { NetworkSamples = [disconnected, connected] };
+        var engine = new MonitoringEngine(platform);
+        var configPath = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
+        using var vm = new MainWindowViewModel(engine, new SettingsService(configPath), new TaskManagerSettings { LastSelectedTabIndex = 4 }, startTimer: false);
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+        try
+        {
+            var grid = window.FindControl<DataGrid>("NetworkingGrid")!;
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, true), true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("wifi", Assert.Single(grid.ItemsSource!.Cast<NetworkAdapterSnapshot>()).AdapterId);
+
+            platform.NetworkSamples =
+            [
+                new NetworkAdapterRawSample { AdapterId = "wifi", AdapterName = "Wi-Fi" },
+                new NetworkAdapterRawSample { AdapterId = "ethernet", AdapterName = "Ethernet", IsOperational = true }
+            ];
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, true), true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("ethernet", Assert.Single(grid.ItemsSource!.Cast<NetworkAdapterSnapshot>()).AdapterId);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(configPath);
+        }
+    }
+
+    [AvaloniaFact]
     public void MainWindow_ContextMenus_31And26Columns_CtrlFreeze_TinyFootprint_AndTrayRender()
     {
         string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");

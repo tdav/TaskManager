@@ -217,7 +217,7 @@
 
             <!-- TAB 1: Приложения / Applications -->
             <TabItem Header="{Binding [Tab_Applications], Source={x:Static loc:Localizer.Instance}}"
-                     IsVisible="{Binding IsNormalChromeVisible}">
+                     IsVisible="{Binding IsApplicationsTabVisible}">
                 <DockPanel Background="Transparent" Margin="4">
                     <StackPanel DockPanel.Dock="Bottom"
                                 Orientation="Horizontal"

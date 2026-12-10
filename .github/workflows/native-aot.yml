@@ -1,4 +1,4 @@
-name: Windows Native AOT
+name: Native AOT
 
 on:
   push:
@@ -12,24 +12,56 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: windows-2025
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            rid: win-x64
+            executable: TaskManager.exe
+          - runner: macos-15
+            rid: osx-arm64
+            executable: TaskManager
+          - runner: ubuntu-24.04
+            rid: linux-x64
+            executable: TaskManager
+    runs-on: ${{ matrix.runner }}
+    env:
+      RID: ${{ matrix.rid }}
+      EXECUTABLE: ${{ matrix.executable }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '11.0.100'
-      - name: Publish TaskManager.exe
+      - name: Publish Native AOT
+        id: publish
         shell: pwsh
         run: |
-          dotnet publish src/TaskManager/TaskManager.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/native-aot/win-x64
+          $publishDir = "artifacts/native-aot/$env:RID"
+          dotnet publish src/TaskManager/TaskManager.csproj -c Release -r $env:RID -o $publishDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $output = @(Get-ChildItem artifacts/native-aot/win-x64 -Force)
-          if ($output.Count -ne 1 -or $output[0].PSIsContainer -or $output[0].Name -cne 'TaskManager.exe') {
-            throw 'Expected TaskManager.exe as the only publish output.'
+          $executable = Join-Path $publishDir $env:EXECUTABLE
+          if (!(Test-Path $executable -PathType Leaf)) {
+            throw "Missing published executable: $executable"
           }
-      - uses: actions/upload-artifact@v4
+          if ($env:RID -ne 'linux-x64') {
+            $output = @(Get-ChildItem $publishDir -Force)
+            if ($output.Count -ne 1) {
+              throw "Expected only $env:EXECUTABLE. Found: $($output.Name -join ', ')"
+            }
+          }
+          if ($env:RID -eq 'win-x64') {
+            $asset = $executable
+          } else {
+            $asset = "artifacts/TaskManager-$env:RID.tar.gz"
+            tar -czf $asset -C $publishDir .
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "asset=$asset" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          name: TaskManager-native-aot-win-x64
-          path: artifacts/native-aot/win-x64/TaskManager.exe
+          name: TaskManager-native-aot-${{ matrix.rid }}
+          path: ${{ steps.publish.outputs.asset }}
           if-no-files-found: error

@@ -439,6 +439,8 @@ internal sealed class MacPerformanceProvider : IPerformanceProvider
 [SupportedOSPlatform("macos")]
 internal sealed class MacWindowProvider : IWindowProvider
 {
+    public bool ShowEmptyApplicationsTab => false;
+
     public IReadOnlyList<AppWindowInfo> GetApplicationWindows()
     {
         var list = new List<AppWindowInfo>();

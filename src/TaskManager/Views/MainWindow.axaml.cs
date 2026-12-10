@@ -227,12 +227,12 @@ public partial class MainWindow : Window
             // Tiny Footprint keyboard controls (PDF p. 5): Left/Right switches tabs, Esc restores or exits
             if (e.Key == Key.Left)
             {
-                ViewModel.SelectedTabIndex = (ViewModel.SelectedTabIndex + 4) % 5;
+                ViewModel.CycleTab(-1);
                 e.Handled = true;
             }
             else if (e.Key == Key.Right)
             {
-                ViewModel.SelectedTabIndex = (ViewModel.SelectedTabIndex + 1) % 5;
+                ViewModel.CycleTab(1);
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape)
