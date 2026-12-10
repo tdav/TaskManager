@@ -390,7 +390,7 @@
                                                 Width="*" />
                             <DataGridTextColumn Header="{Binding [Svc_Col_Status], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding StatusText}"
-                                                Width="115" />
+                                                Width="150" />
                             <DataGridTextColumn Header="{Binding [Svc_Col_Group], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding Group}"
                                                 Width="130" />
