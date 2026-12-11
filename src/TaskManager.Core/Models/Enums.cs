@@ -100,7 +100,9 @@ public enum ProcessColumnId
     CommandLine = 28,         // 28. Командная строка
     UacVirtualization = 29,   // 29. Виртуализация UAC
     Description = 30,         // 30. Описание (Default)
-    Dep = 31                  // 31. Предотвращение выполнения данных (DEP)
+    Dep = 31,                 // 31. Предотвращение выполнения данных (DEP)
+    NetworkSend = 32,
+    NetworkReceive = 33
 }
 
 /// <summary>

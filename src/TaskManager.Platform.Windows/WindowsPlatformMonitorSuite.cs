@@ -21,6 +21,7 @@ public sealed class WindowsPlatformMonitorSuite : IPlatformMonitorSuite
     public IWindowProvider Windows { get; } = new Win32WindowProvider();
     public IServiceProviderBackend Services { get; } = new Win32ServiceProvider();
     public INetworkProvider Network { get; } = new CrossPlatformNetworkProvider();
+    public IProcessNetworkProvider ProcessNetwork { get; } = new WindowsProcessNetworkProvider();
     public IUserSessionProvider Users { get; } = new Win32UserSessionProvider();
 }
 
@@ -121,6 +122,7 @@ internal sealed class Win32ProcessProvider : IProcessProvider
                 string cmdLine = string.Empty;
                 bool isWow64 = false;
                 TimeSpan cpuTime = ntInfo.TotalCpuTime;
+                long processStart = ntInfo.ProcessStart;
                 long ws = ntInfo.WorkingSetBytes;
                 long peakWs = ntInfo.PeakWorkingSetBytes;
                 long privWs = ntInfo.PrivateWorkingSetBytes;
@@ -144,8 +146,9 @@ internal sealed class Win32ProcessProvider : IProcessProvider
                         if (Environment.Is64BitOperatingSystem && IsWow64Process(hProc, out bool wow) && wow)
                             isWow64 = true;
 
-                        if (GetProcessTimes(hProc, out _, out _, out var kt, out var ut))
+                        if (GetProcessTimes(hProc, out var creationTime, out _, out var kt, out var ut))
                         {
+                            processStart = (long)creationTime.ToUInt64();
                             ulong ticks100ns = kt.ToUInt64() + ut.ToUInt64();
                             cpuTime = TimeSpan.FromTicks((long)ticks100ns);
                         }
@@ -217,6 +220,7 @@ internal sealed class Win32ProcessProvider : IProcessProvider
                 {
                     Pid = pid,
                     ParentPid = (int)entry.th32ParentProcessID,
+                    ProcessStart = processStart,
                     ImageName = exeName,
                     Is32BitOn64BitOs = isWow64,
                     IsSystemIdle = false,
@@ -611,6 +615,7 @@ internal sealed class Win32ProcessProvider : IProcessProvider
 
     private readonly record struct NtProcData(
         uint SessionId,
+        long ProcessStart,
         TimeSpan TotalCpuTime,
         long WorkingSetBytes,
         long PeakWorkingSetBytes,
@@ -677,6 +682,7 @@ internal sealed class Win32ProcessProvider : IProcessProvider
 
                         map[pid] = new NtProcData(
                             sess,
+                            Marshal.ReadInt64(cur, 32),
                             TimeSpan.FromTicks(Math.Max(0, userTicks + kernelTicks)),
                             ws,
                             peakWs,

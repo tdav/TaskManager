@@ -63,6 +63,7 @@ public partial class App : Application
                 if (_trayIcon is not null)
                     _trayIcon.IsVisible = false;
                 _mainVm?.Dispose();
+                engine.Dispose();
             };
 
             _ = _mainVm.RefreshSnapshotAsync(forceEvenIfFrozen: true);

@@ -4,7 +4,7 @@ using TaskManager.Core.Models;
 
 namespace TaskManager.Core.Services;
 
-public sealed class MonitoringEngine
+public sealed class MonitoringEngine : IDisposable
 {
     public const int HistoryCapacity = 180;
 
@@ -28,6 +28,8 @@ public sealed class MonitoringEngine
     private readonly List<long> _memMbHistory = new(HistoryCapacity);
 
     private bool _networkCollectionActivated;
+    private bool _disposed;
+    private readonly ProcessNetworkRateCalculator _processNetworkRates = new();
 
     public MonitoringEngine(IPlatformMonitorSuite platform)
     {
@@ -35,6 +37,18 @@ public sealed class MonitoringEngine
     }
 
     public IPlatformMonitorSuite Platform => _platform;
+
+    public void Dispose()
+    {
+        lock (_sync)
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _platform.ProcessNetwork?.Dispose();
+        }
+    }
 
     public static int GetIntervalMilliseconds(UpdateSpeed speed) => speed switch
     {
@@ -71,6 +85,7 @@ public sealed class MonitoringEngine
     {
         lock (_sync)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             var nowTicks = Stopwatch.GetTimestamp();
             double elapsedSeconds = _lastPollTimestampTicks == 0
                 ? 0.0
@@ -101,6 +116,7 @@ public sealed class MonitoringEngine
                 Math.Max(1, perfSnapshot.Cores.Count),
                 perfSnapshot.TotalCpuPercent,
                 servicesByPid);
+            ApplyProcessNetwork(rawProcs, processes);
 
             // 4. Applications (user taskbar windows)
             var apps = _platform.Windows.GetApplicationWindows();
@@ -208,6 +224,27 @@ public sealed class MonitoringEngine
         AppendHistory(_memPercentHistory, snap.PhysicalMemoryUsedPercent);
         AppendHistory(_memMbHistory, snap.PhysicalUsedMb);
         return snap;
+    }
+
+    private void ApplyProcessNetwork(
+        IReadOnlyList<ProcessRawSample> raw, IReadOnlyList<ProcessSnapshot> processes)
+    {
+        var sample = _platform.ProcessNetwork?.Sample(raw) ?? new(ProcessNetworkState.Unsupported);
+        IReadOnlyDictionary<int, ProcessNetworkRate>? rates = null;
+        if (sample.State == ProcessNetworkState.Available && sample.Counters is not null)
+            rates = _processNetworkRates.Update(sample.Timestamp, sample.Counters);
+        else
+            _processNetworkRates.Reset();
+
+        foreach (var process in processes)
+        {
+            process.NetworkState = sample.State;
+            if (rates is not null && rates.TryGetValue(process.Pid, out var rate))
+            {
+                process.NetworkSendBytesPerSecond = rate.SentBytesPerSecond;
+                process.NetworkReceiveBytesPerSecond = rate.ReceivedBytesPerSecond;
+            }
+        }
     }
 
     private List<ProcessSnapshot> ComputeProcessSnapshots(

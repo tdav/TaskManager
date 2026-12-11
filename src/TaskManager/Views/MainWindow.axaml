@@ -377,23 +377,24 @@
                               ItemsSource="{Binding Services}"
                               SelectedItem="{Binding SelectedService, Mode=TwoWay}"
                               IsReadOnly="True"
+                              HorizontalScrollBarVisibility="Auto"
                               AutoGenerateColumns="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding [Svc_Col_Name], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding Name}"
-                                                Width="160" />
+                                                Width="160" MinWidth="95" />
                             <DataGridTextColumn Header="{Binding [Svc_Col_Pid], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding PidText}"
-                                                Width="120" />
+                                                Width="120" MinWidth="110" />
                             <DataGridTextColumn Header="{Binding [Svc_Col_Description], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding Description}"
-                                                Width="*" />
+                                                Width="*" MinWidth="150" />
                             <DataGridTextColumn Header="{Binding [Svc_Col_Status], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding StatusText}"
-                                                Width="150" />
+                                                Width="150" MinWidth="118" />
                             <DataGridTextColumn Header="{Binding [Svc_Col_Group], Source={x:Static loc:Localizer.Instance}}"
                                                 Binding="{Binding Group}"
-                                                Width="130" />
+                                                Width="130" MinWidth="75" />
                         </DataGrid.Columns>
                         <DataGrid.ContextMenu>
                             <ContextMenu>
@@ -413,173 +414,220 @@
             <!-- TAB 4: Быстродействие / Performance (Oscilloscopes + 11 Counters + Resource Monitor) -->
             <TabItem Header="{Binding [Tab_Performance], Source={x:Static loc:Localizer.Instance}}"
                      IsVisible="{Binding IsNormalChromeVisible}">
-                <Grid x:Name="PerformanceRootGrid"
-                      Background="Transparent"
-                      Margin="4"
-                      RowDefinitions="*,*,Auto,Auto">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid x:Name="PerformanceRootGrid"
+                          Classes.normalChrome="{Binding IsNormalChromeVisible}"
+                          Background="Transparent"
+                          Margin="4"
+                          RowDefinitions="0.82*,*,Auto,Auto">
+                        <Grid.Styles>
+                            <Style Selector="Grid#PerformanceRootGrid.normalChrome">
+                                <Setter Property="MinHeight" Value="360" />
+                            </Style>
+                        </Grid.Styles>
 
-                    <!-- Row 0: CPU Meter & CPU Usage History (Single or Per-Core Grid) -->
-                    <Grid Grid.Row="0" ColumnDefinitions="132,*" Margin="0,0,0,6">
-                        <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top"
-                                           Text="{Binding [Perf_CpuUsage], Source={x:Static loc:Localizer.Instance}}"
-                                           Margin="0,0,0,4"
-                                           TextWrapping="Wrap" />
-                                <ctrl:VerticalBarMeterControl ValuePercent="{Binding CpuUsagePercent}"
-                                                              SecondaryPercent="{Binding KernelUsagePercent}"
-                                                              ShowSecondary="{Binding ShowKernelTimes}"
-                                                              DisplayText="{Binding CpuMeterText}" />
-                            </DockPanel>
-                        </Border>
+                        <!-- Row 0: CPU Meter & CPU Usage History (Single or Per-Core Grid) -->
+                        <Grid Grid.Row="0" ColumnDefinitions="132,*" Margin="0,0,0,6">
+                            <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top"
+                                               Text="{Binding [Perf_CpuUsage], Source={x:Static loc:Localizer.Instance}}"
+                                               Margin="0,0,0,4"
+                                               TextWrapping="Wrap" />
+                                    <ctrl:VerticalBarMeterControl ValuePercent="{Binding CpuUsagePercent}"
+                                                                  SecondaryPercent="{Binding KernelUsagePercent}"
+                                                                  ShowSecondary="{Binding ShowKernelTimes}"
+                                                                  DisplayText="{Binding CpuMeterText}" />
+                                </DockPanel>
+                            </Border>
 
-                        <Border Grid.Column="1" Classes="win7group">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top"
-                                           Text="{Binding [Perf_CpuHistory], Source={x:Static loc:Localizer.Instance}}"
-                                           Margin="0,0,0,4" />
-                                <Panel>
-                                    <!-- Single combined CPU graph -->
-                                    <ctrl:OscilloscopeGraphControl IsVisible="{Binding IsCpuHistoryAllInOne}"
-                                                                   PrimaryValues="{Binding CpuTotalHistory}"
-                                                                   SecondaryValues="{Binding CpuKernelHistory}"
+                            <Border Grid.Column="1" Classes="win7group">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top"
+                                               Text="{Binding [Perf_CpuHistory], Source={x:Static loc:Localizer.Instance}}"
+                                               Margin="0,0,0,4" />
+                                    <Panel>
+                                        <!-- Single combined CPU graph -->
+                                        <ctrl:OscilloscopeGraphControl IsVisible="{Binding IsCpuHistoryAllInOne}"
+                                                                       PrimaryValues="{Binding CpuTotalHistory}"
+                                                                       SecondaryValues="{Binding CpuKernelHistory}"
+                                                                       ShowPrimary="True"
+                                                                       ShowSecondary="{Binding ShowKernelTimes}"
+                                                                       GridOffset="{Binding GridScrollOffset}" />
+
+                                        <!-- Multi-core CPU graphs (supports >64 logical CPUs) -->
+                                        <ItemsControl IsVisible="{Binding CpuHistoryPerCore}"
+                                                      ItemsSource="{Binding PerCoreGraphs}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate x:DataType="vm:MainWindowViewModel">
+                                                    <UniformGrid Columns="{Binding CpuGraphColumns}" Rows="{Binding CpuGraphRows}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:CoreGraphItemViewModel">
+                                                    <ctrl:OscilloscopeGraphControl Margin="1"
+                                                                                   PrimaryValues="{Binding TotalHistory}"
+                                                                                   SecondaryValues="{Binding KernelHistory}"
+                                                                                   ShowPrimary="True"
+                                                                                   ShowSecondary="{Binding ShowKernelTimes}"
+                                                                                   GridOffset="{Binding GridOffset}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Panel>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Row 1: Physical Memory Meter & Physical Memory Usage History -->
+                        <Grid Grid.Row="1" ColumnDefinitions="132,*" Margin="0,0,0,6">
+                            <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top"
+                                               Text="{Binding [Perf_MemUsage], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                               Margin="0,0,0,4" />
+                                    <ctrl:VerticalBarMeterControl ValuePercent="{Binding MemoryUsedPercent}"
+                                                                  DisplayText="{Binding MemoryMeterText}" />
+                                </DockPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Classes="win7group">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top"
+                                               Text="{Binding [Perf_MemHistory], Source={x:Static loc:Localizer.Instance}}"
+                                               Margin="0,0,0,4" />
+                                    <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding MemoryPercentHistory}"
                                                                    ShowPrimary="True"
-                                                                   ShowSecondary="{Binding ShowKernelTimes}"
                                                                    GridOffset="{Binding GridScrollOffset}" />
+                                </DockPanel>
+                            </Border>
+                        </Grid>
 
-                                    <!-- Multi-core CPU graphs (supports >64 logical CPUs) -->
-                                    <ItemsControl IsVisible="{Binding CpuHistoryPerCore}"
-                                                  ItemsSource="{Binding PerCoreGraphs}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <UniformGrid />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:CoreGraphItemViewModel">
-                                                <ctrl:OscilloscopeGraphControl Margin="1"
-                                                                               PrimaryValues="{Binding TotalHistory}"
-                                                                               SecondaryValues="{Binding KernelHistory}"
-                                                                               ShowPrimary="True"
-                                                                               ShowSecondary="{Binding ShowKernelTimes}"
-                                                                               GridOffset="{Binding GridOffset}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Panel>
-                            </DockPanel>
-                        </Border>
+                        <!-- Row 2: Three Classic Windows 7 Metric GroupBoxes (All 11 Indicators — PDF pp. 27-29) -->
+                        <Grid Grid.Row="2"
+                              x:Name="PerformanceMetrics" Classes="performanceMetrics"
+                              ColumnDefinitions="*,*,*"
+                              Margin="0,0,0,6"
+                              IsVisible="{Binding IsNormalChromeVisible}">
+
+                            <Grid.Styles>
+                                <Style Selector="Grid.performanceMetrics Border.win7group Grid">
+                                    <Setter Property="ColumnSpacing" Value="5" />
+                                </Style>
+                                <Style Selector="Grid.performanceMetrics Border.win7group">
+                                    <Setter Property="Padding" Value="6,8" />
+                                </Style>
+                                <Style Selector="Grid.performanceMetrics Border.win7group Grid > TextBlock">
+                                    <Setter Property="Margin" Value="0,3" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                                <Style Selector="Grid.performanceMetrics.compact Border.win7group">
+                                    <Setter Property="Padding" Value="6,5" />
+                                </Style>
+                                <Style Selector="Grid.performanceMetrics.compact Border.win7group Grid > TextBlock">
+                                    <Setter Property="Margin" Value="0,1" />
+                                </Style>
+                                <Style Selector="Grid.commitMetric > TextBlock.commitValue">
+                                    <Setter Property="Grid.Column" Value="1" />
+                                </Style>
+                                <Style Selector="Grid.performanceMetrics.narrow Grid.commitMetric > TextBlock.commitLabel">
+                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                </Style>
+                                <Style Selector="Grid.performanceMetrics.narrow Grid.commitMetric > TextBlock.commitValue">
+                                    <Setter Property="Grid.Row" Value="1" />
+                                    <Setter Property="Grid.Column" Value="0" />
+                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                </Style>
+                            </Grid.Styles>
+
+                            <!-- Block 1: Физическая память (МБ) — Total, Cached, Available (New in Win7!), Free -->
+                            <Border Grid.Column="0" Classes="win7group" Margin="0,0,4,0">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{Binding [Perf_PhysicalMemGroup], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                               FontWeight="SemiBold" Margin="0,0,0,3" />
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Total], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PhysTotalMb}" HorizontalAlignment="Right" />
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_Cached], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PhysCachedMb}" HorizontalAlignment="Right" />
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding [Perf_Available], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PhysAvailableMb}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Perf_Free], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PhysFreeMb}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Block 2: Память ядра (МБ) — Paged, Nonpaged -->
+                            <Border Grid.Column="1" Classes="win7group" Margin="2,0,2,0">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{Binding [Perf_KernelMemGroup], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                               FontWeight="SemiBold" Margin="0,0,0,3" />
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Paged], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding KernelPagedMb}" HorizontalAlignment="Right" />
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_NonPaged], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding KernelNonPagedMb}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Block 3: Система — Handles, Threads, Processes, Up Time, Commit (MB) -->
+                            <Border Grid.Column="2" Classes="win7group" Margin="4,0,0,0">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding [Perf_SystemGroup], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                               FontWeight="SemiBold" Margin="0,0,0,2" />
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding [Perf_Handles], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SysHandles}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding [Perf_Threads], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SysThreads}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding [Perf_Processes], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SysProcesses}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding [Perf_UpTime], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SysUpTime}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <Grid Classes="commitMetric" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Classes="commitLabel" Text="{Binding [Perf_Commit], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
+                                        <TextBlock Classes="commitValue" Text="{Binding SysCommitText}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Row 3: Resource Monitor Button -->
+                        <StackPanel Grid.Row="3"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    IsVisible="{Binding IsNormalChromeVisible}">
+                            <Button Classes="win7btn"
+                                    x:Name="ResourceMonitorButton"
+                                    Content="{Binding [Perf_Btn_ResMon], Source={x:Static loc:Localizer.Instance}}"
+                                    Command="{Binding OpenResourceMonitorCommand}"
+                                    Padding="14,2" />
+                        </StackPanel>
                     </Grid>
-
-                    <!-- Row 1: Physical Memory Meter & Physical Memory Usage History -->
-                    <Grid Grid.Row="1" ColumnDefinitions="132,*" Margin="0,0,0,6">
-                        <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top"
-                                           Text="{Binding [Perf_MemUsage], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
-                                           Margin="0,0,0,4" />
-                                <ctrl:VerticalBarMeterControl ValuePercent="{Binding MemoryUsedPercent}"
-                                                              DisplayText="{Binding MemoryMeterText}" />
-                            </DockPanel>
-                        </Border>
-
-                        <Border Grid.Column="1" Classes="win7group">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top"
-                                           Text="{Binding [Perf_MemHistory], Source={x:Static loc:Localizer.Instance}}"
-                                           Margin="0,0,0,4" />
-                                <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding MemoryPercentHistory}"
-                                                               ShowPrimary="True"
-                                                               GridOffset="{Binding GridScrollOffset}" />
-                            </DockPanel>
-                        </Border>
-                    </Grid>
-
-                    <!-- Row 2: Three Classic Windows 7 Metric GroupBoxes (All 11 Indicators — PDF pp. 27-29) -->
-                    <Grid Grid.Row="2"
-                          ColumnDefinitions="*,*,*"
-                          Margin="0,0,0,6"
-                          IsVisible="{Binding IsNormalChromeVisible}">
-
-                        <!-- Block 1: Физическая память (МБ) — Total, Cached, Available (New in Win7!), Free -->
-                        <Border Grid.Column="0" Classes="win7group" Margin="0,0,4,0">
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="{Binding [Perf_PhysicalMemGroup], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
-                                           FontWeight="SemiBold" Margin="0,0,0,3" />
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Total], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PhysTotalMb}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_Cached], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PhysCachedMb}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding [Perf_Available], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PhysAvailableMb}" HorizontalAlignment="Right" FontWeight="SemiBold" />
-
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Perf_Free], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PhysFreeMb}" HorizontalAlignment="Right" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Block 2: Память ядра (МБ) — Paged, Nonpaged -->
-                        <Border Grid.Column="1" Classes="win7group" Margin="2,0,2,0">
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="{Binding [Perf_KernelMemGroup], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
-                                           FontWeight="SemiBold" Margin="0,0,0,3" />
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Paged], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding KernelPagedMb}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_NonPaged], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding KernelNonPagedMb}" HorizontalAlignment="Right" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Block 3: Система — Handles, Threads, Processes, Up Time, Commit (MB) -->
-                        <Border Grid.Column="2" Classes="win7group" Margin="4,0,0,0">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="{Binding [Perf_SystemGroup], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
-                                           FontWeight="SemiBold" Margin="0,0,0,2" />
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Perf_Handles], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SysHandles}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding [Perf_Threads], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SysThreads}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding [Perf_Processes], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SysProcesses}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Perf_UpTime], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SysUpTime}" HorizontalAlignment="Right" />
-
-                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding [Perf_Commit], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SysCommitText}" HorizontalAlignment="Right" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-
-                    <!-- Row 3: Resource Monitor Button -->
-                    <StackPanel Grid.Row="3"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Right"
-                                IsVisible="{Binding IsNormalChromeVisible}">
-                        <Button Classes="win7btn"
-                                x:Name="ResourceMonitorButton"
-                                Content="{Binding [Perf_Btn_ResMon], Source={x:Static loc:Localizer.Instance}}"
-                                Command="{Binding OpenResourceMonitorCommand}"
-                                Padding="14,2" />
-                    </StackPanel>
-                </Grid>
+                </ScrollViewer>
             </TabItem>
 
             <!-- TAB 5: Сеть / Networking (Per-Adapter Oscilloscopes + All 26 Columns) -->
             <TabItem Header="{Binding [Tab_Networking], Source={x:Static loc:Localizer.Instance}}"
                      IsVisible="{Binding IsNormalChromeVisible}">
-                <Grid Background="Transparent" Margin="4" RowDefinitions="1.3*,*">
+                <Grid Background="Transparent" Margin="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="3.6*" />
+                        <RowDefinition Height="*" MinHeight="76" />
+                    </Grid.RowDefinitions>
                     <Border Grid.Row="0" Classes="win7group" Margin="0,0,0,6">
                         <ScrollViewer>
                             <ItemsControl ItemsSource="{Binding AdapterGraphs}">

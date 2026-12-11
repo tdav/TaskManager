@@ -19,6 +19,7 @@ public sealed class ProcessRawSample
 {
     public required int Pid { get; init; }
     public int ParentPid { get; init; }
+    public long ProcessStart { get; init; }
     public required string ImageName { get; init; }
     public bool Is32BitOn64BitOs { get; init; }
     public bool IsSystemIdle { get; init; }
@@ -103,6 +104,9 @@ public sealed class ProcessSnapshot : INotifyPropertyChanged
     public long IoWriteBytes { get; set; }
     public long IoOtherBytes { get; set; }
     public long IoDiskBytesPerSec { get; set; }
+    public long? NetworkSendBytesPerSecond { get; set; }
+    public long? NetworkReceiveBytesPerSecond { get; set; }
+    public ProcessNetworkState NetworkState { get; set; }
 
     public string ImagePathName { get; set; } = string.Empty;
     public string CommandLine { get; set; } = string.Empty;
@@ -155,6 +159,9 @@ public sealed class ProcessSnapshot : INotifyPropertyChanged
             IoReadBytes != source.IoReadBytes ||
             IoWriteBytes != source.IoWriteBytes ||
             IoOtherBytes != source.IoOtherBytes ||
+            NetworkSendBytesPerSecond != source.NetworkSendBytesPerSecond ||
+            NetworkReceiveBytesPerSecond != source.NetworkReceiveBytesPerSecond ||
+            NetworkState != source.NetworkState ||
             IoDiskBytesPerSec != source.IoDiskBytesPerSec ||
             !string.Equals(ImagePathName, source.ImagePathName, StringComparison.Ordinal) ||
             !string.Equals(CommandLine, source.CommandLine, StringComparison.Ordinal) ||
@@ -198,6 +205,9 @@ public sealed class ProcessSnapshot : INotifyPropertyChanged
         IoWriteBytes = source.IoWriteBytes;
         IoOtherBytes = source.IoOtherBytes;
         IoDiskBytesPerSec = source.IoDiskBytesPerSec;
+        NetworkSendBytesPerSecond = source.NetworkSendBytesPerSecond;
+        NetworkReceiveBytesPerSecond = source.NetworkReceiveBytesPerSecond;
+        NetworkState = source.NetworkState;
         ImagePathName = source.ImagePathName;
         CommandLine = source.CommandLine;
         UacVirtualization = source.UacVirtualization;

@@ -18,6 +18,7 @@ public sealed class MacPlatformMonitorSuite : IPlatformMonitorSuite
     public IWindowProvider Windows { get; } = new MacWindowProvider();
     public IServiceProviderBackend Services { get; } = new MacServiceProvider();
     public INetworkProvider Network { get; } = new CrossPlatformNetworkProvider();
+    public IProcessNetworkProvider ProcessNetwork { get; } = new MacProcessNetworkProvider();
     public IUserSessionProvider Users { get; } = new MacUserSessionProvider();
 }
 
@@ -117,6 +118,9 @@ internal static class MacNative
     public static extern uint mach_host_self();
 
     [DllImport("libSystem.dylib")]
+    public static extern ulong mach_absolute_time();
+
+    [DllImport("libSystem.dylib")]
     public static extern int host_page_size(uint host, out nuint pageSize);
 
     [DllImport("libSystem.dylib")]
@@ -169,6 +173,7 @@ internal sealed class MacProcessProvider : IProcessProvider
                     long privWs = ws;
                     long ioReadBytes = 0, ioWriteBytes = 0, pageFaults = 0, wired = 0;
                     TimeSpan cpuTime = SafeGet(() => proc.TotalProcessorTime);
+                    long processStart = 0;
 
                     if (MacNative.proc_pid_rusage(pid, MacNative.RUSAGE_INFO_V2, out var ru) == 0)
                     {
@@ -178,6 +183,7 @@ internal sealed class MacProcessProvider : IProcessProvider
                         pageFaults = (long)ru.ri_pageins;
                         ioReadBytes = (long)ru.ri_diskio_bytesread;
                         ioWriteBytes = (long)ru.ri_diskio_byteswritten;
+                        processStart = (long)ru.ri_proc_start_abstime;
                     }
 
                     int nice = MacNative.getpriority(MacNative.PRIO_PROCESS, (uint)pid);
@@ -185,6 +191,7 @@ internal sealed class MacProcessProvider : IProcessProvider
                     list.Add(new ProcessRawSample
                     {
                         Pid = pid,
+                        ProcessStart = processStart > 0 ? processStart : -SafeGet(() => proc.StartTime.ToUniversalTime().Ticks),
                         ParentPid = meta.Ppid,
                         ImageName = name,
                         Is32BitOn64BitOs = false,

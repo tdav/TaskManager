@@ -56,6 +56,14 @@
     <ProjectReference Include="..\TaskManager.Platform.MacOS\TaskManager.Platform.MacOS.csproj" />
   </ItemGroup>
 
+  <Target Name="BuildLinuxProcessNetwork" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+    <Exec Command="/usr/bin/clang -target bpfel -O2 -g -Wall -Werror -I /usr/include/x86_64-linux-gnu -c &quot;$(MSBuildProjectDirectory)/../TaskManager.Platform.Linux/Native/process-network.bpf.c&quot; -o &quot;$(IntermediateOutputPath)process-network.bpf.o&quot;" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(IntermediateOutputPath)process-network.bpf.o" RelativePath="process-network.bpf.o" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="RequireNativeAotForPublish" BeforeTargets="PrepareForPublish">
     <Error Condition="'$(PublishAot)' != 'true'" Text="TaskManager publishes with Native AOT. Use dotnet publish on the target operating system." />
   </Target>

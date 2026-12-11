@@ -38,6 +38,19 @@ public static class ColumnDefinitions
     public static string FormatCpuTime(TimeSpan ts)
         => $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}";
 
+    public static string FormatRatePerSec(long? value, Localizer loc)
+    {
+        if (value is not long bytesPerSec)
+            return "—";
+
+        bool ru = loc.Language == AppLanguage.Russian;
+        if (bytesPerSec >= 1024 * 1024)
+            return $"{bytesPerSec / (1024.0 * 1024.0):0.00} {(ru ? "МБ/с" : "MB/s")}";
+        if (bytesPerSec >= 1024)
+            return $"{bytesPerSec / 1024.0:0.0} {(ru ? "КБ/с" : "KB/s")}";
+        return $"{bytesPerSec} {(ru ? "Б/с" : "B/s")}";
+    }
+
     public static string FormatLinkSpeed(long bitsPerSec, Localizer loc)
     {
         if (bitsPerSec <= 0) return loc["Val_NA"];
@@ -83,8 +96,7 @@ public static class ColumnDefinitions
     };
 
     /// <summary>
-    /// All 31 columns of the Windows 7 Task Manager "Processes" tab (PDF pp. 13-22).
-    /// Default visible (5): ImageName, UserName, CpuUsage, PrivateWorkingSet, Description.
+    /// Process columns, including per-process network rates.
     /// </summary>
     public static IReadOnlyList<ColumnDescriptor<ProcessColumnId, ProcessSnapshot>> ProcessColumns { get; } =
     [
@@ -108,6 +120,10 @@ public static class ColumnDefinitions
             (p, l) => FormatSignedMemoryKb(p.WorkingSetDeltaBytes, l), p => p.WorkingSetDeltaBytes),
         new(ProcessColumnId.PrivateWorkingSet, "PCol_10", false, true, true, 205,
             (p, l) => FormatMemoryKb(p.PrivateWorkingSetBytes, l), p => p.PrivateWorkingSetBytes),
+        new(ProcessColumnId.NetworkSend, "PCol_NetworkSend", false, true, true, 100,
+            (p, l) => FormatRatePerSec(p.NetworkSendBytesPerSecond, l), p => p.NetworkSendBytesPerSecond ?? -1),
+        new(ProcessColumnId.NetworkReceive, "PCol_NetworkReceive", false, true, true, 100,
+            (p, l) => FormatRatePerSec(p.NetworkReceiveBytesPerSecond, l), p => p.NetworkReceiveBytesPerSecond ?? -1),
         new(ProcessColumnId.CommitSize, "PCol_11", false, false, true, 175,
             (p, l) => FormatMemoryKb(p.CommitSizeBytes, l), p => p.CommitSizeBytes),
         new(ProcessColumnId.PagedPool, "PCol_12", false, false, true, 175,

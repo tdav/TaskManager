@@ -9,11 +9,13 @@ namespace TaskManager.Tests;
 public sealed class CoreAndEngineTests
 {
     [Fact]
-    public void ProcessColumns_HasAll31Win7Columns_And6DefaultVisibleIncludingCommandLine()
+    public void ProcessColumns_Has33ColumnsWithNetworkAfterMemory()
     {
-        Assert.Equal(31, ColumnDefinitions.ProcessColumns.Count);
+        Assert.Equal(33, ColumnDefinitions.ProcessColumns.Count);
         var defaults = ColumnDefinitions.ProcessColumns.Where(c => c.DefaultVisible).Select(c => c.Id).ToList();
-        Assert.Equal(6, defaults.Count);
+        Assert.Equal(8, defaults.Count);
+        Assert.Equal([ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive],
+            defaults.Skip(defaults.IndexOf(ProcessColumnId.PrivateWorkingSet) + 1).Take(2));
         Assert.Contains(ProcessColumnId.ImageName, defaults);
         Assert.Contains(ProcessColumnId.UserName, defaults);
         Assert.Contains(ProcessColumnId.CpuUsage, defaults);
@@ -21,6 +23,57 @@ public sealed class CoreAndEngineTests
         Assert.Contains(ProcessColumnId.CommandLine, defaults);
         Assert.Contains(ProcessColumnId.Description, defaults);
         Assert.True(ColumnDefinitions.ProcessColumns.First(c => c.Id == ProcessColumnId.ImageName).IsPinned);
+    }
+
+    [Fact]
+    public void ProcessNetworkColumns_MigrateOnceAndPreserveCustomOrder()
+    {
+        var settings = new TaskManagerSettings
+        {
+            SchemaVersion = 2,
+            VisibleProcessColumns = [ProcessColumnId.ImageName, ProcessColumnId.Description, ProcessColumnId.CpuUsage, ProcessColumnId.CommandLine]
+        };
+        settings.Normalize();
+        Assert.Equal([ProcessColumnId.ImageName, ProcessColumnId.Description, ProcessColumnId.CpuUsage,
+            ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive, ProcessColumnId.CommandLine], settings.VisibleProcessColumns);
+
+        settings.VisibleProcessColumns.Remove(ProcessColumnId.NetworkSend);
+        settings.Normalize();
+        Assert.DoesNotContain(ProcessColumnId.NetworkSend, settings.VisibleProcessColumns);
+    }
+
+    [Fact]
+    public void ProcessNetworkRates_RejectMissingResetAndReusedPidSamples()
+    {
+        var rates = new ProcessNetworkRateCalculator();
+        var counters = new Dictionary<int, ProcessNetworkCounter>();
+        counters[7] = new(123, 1000, 2000);
+        Assert.Empty(rates.Update(10, counters));
+        counters[7] = new(123, 3048, 2512);
+        Assert.Equal(new ProcessNetworkRate(1024, 256), rates.Update(12, counters)[7]);
+        Assert.Equal(new ProcessNetworkRate(1024, 256), rates.Update(12, counters)[7]);
+        Assert.Equal(new ProcessNetworkRate(0, 0), rates.Update(14, counters)[7]);
+        counters[7] = new(124, 9000, 9000);
+        Assert.Empty(rates.Update(16, counters));
+        counters[7] = new(124, 10, 10);
+        Assert.Empty(rates.Update(18, counters));
+        Assert.Empty(rates.Update(20, new Dictionary<int, ProcessNetworkCounter>()));
+        Assert.Empty(rates.Update(22, counters));
+    }
+
+    [Fact]
+    public void ProcessSnapshot_NotifiesAndClonesWhenOnlyNetworkChanges()
+    {
+        var row = new ProcessSnapshot { Pid = 7, ImageName = "process" };
+        var incoming = row.Clone();
+        incoming.NetworkSendBytesPerSecond = 512;
+        incoming.NetworkReceiveBytesPerSecond = 0;
+        int notifications = 0;
+        row.PropertyChanged += (_, _) => notifications++;
+        row.UpdateFrom(incoming);
+        Assert.True(notifications > 0);
+        Assert.Equal(512, row.Clone().NetworkSendBytesPerSecond);
+        Assert.Equal(0, row.Clone().NetworkReceiveBytesPerSecond);
     }
 
     [Fact]
@@ -128,6 +181,7 @@ internal sealed class FakePlatformMonitorSuite : IPlatformMonitorSuite, IProcess
     public bool ShowEmptyApplicationsTab { get; init; } = true;
     public bool HasApplicationWindows { get; set; } = true;
     public IReadOnlyList<NetworkAdapterRawSample>? NetworkSamples { get; set; }
+    public IReadOnlyList<ServiceInfo>? ServiceSamples { get; set; }
     private int _tick;
 
     public string PlatformName => "FakeTestOS";
@@ -203,7 +257,7 @@ internal sealed class FakePlatformMonitorSuite : IPlatformMonitorSuite, IProcess
         ? [new AppWindowInfo(1001, "Document - Notepad", AppWindowStatus.Running, 4200, "notepad")]
         : [];
 
-    public IReadOnlyList<ServiceInfo> GetServices() =>
+    public IReadOnlyList<ServiceInfo> GetServices() => ServiceSamples ??
     [
         new ServiceInfo("wuauserv", 4200, "Windows Update", ServiceRunStatus.Running, "netsvcs"),
         new ServiceInfo("bits", 4200, "Background Intelligent Transfer Service", ServiceRunStatus.Running, "netsvcs")

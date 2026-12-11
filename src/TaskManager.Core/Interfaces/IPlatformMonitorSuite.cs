@@ -58,6 +58,11 @@ public interface IUserSessionProvider
     OperationResult RemoteControlSession(int sessionId);
 }
 
+public interface IProcessNetworkProvider : IDisposable
+{
+    ProcessNetworkSample Sample(IReadOnlyList<ProcessRawSample> processes);
+}
+
 public interface IPlatformMonitorSuite
 {
     string PlatformName { get; }
@@ -66,5 +71,6 @@ public interface IPlatformMonitorSuite
     IWindowProvider Windows { get; }
     IServiceProviderBackend Services { get; }
     INetworkProvider Network { get; }
+    IProcessNetworkProvider? ProcessNetwork => null;
     IUserSessionProvider Users { get; }
 }

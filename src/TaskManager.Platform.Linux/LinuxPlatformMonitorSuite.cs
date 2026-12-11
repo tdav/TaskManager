@@ -20,6 +20,7 @@ public sealed class LinuxPlatformMonitorSuite : IPlatformMonitorSuite
     public IWindowProvider Windows { get; } = new LinuxWindowProvider();
     public IServiceProviderBackend Services { get; } = new LinuxServiceProvider();
     public INetworkProvider Network { get; } = new CrossPlatformNetworkProvider();
+    public IProcessNetworkProvider ProcessNetwork { get; } = new LinuxProcessNetworkProvider();
     public IUserSessionProvider Users { get; } = new LinuxUserSessionProvider();
 }
 
@@ -131,6 +132,7 @@ internal sealed class LinuxProcessProvider : IProcessProvider
                 list.Add(new ProcessRawSample
                 {
                     Pid = pid,
+                    ProcessStart = ParseLong(fields[19]),
                     ParentPid = ppid,
                     ImageName = comm,
                     Is32BitOn64BitOs = is32Bit,

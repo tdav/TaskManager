@@ -32,6 +32,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public event Action? UserColumnsChanged;
     public event Action? BeforeTablesSync;
     public event Action? AfterTablesSync;
+    public event Action? ServiceSortKeysChanged;
+    public event Action? ProcessNetworkSortKeysChanged;
     public event Action<MonitoringTickSnapshot>? TickUpdated;
     public event Action? RequestMinimizeWindow;
     public event Action? RequestExitApplication;
@@ -242,6 +244,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private IReadOnlyList<double> _cpuKernelHistory = [];
 
     public ObservableCollection<CoreGraphItemViewModel> PerCoreGraphs { get; } = [];
+    public int CpuGraphColumns => Math.Max(1, (int)Math.Ceiling(Math.Sqrt(PerCoreGraphs.Count)));
+    public int CpuGraphRows => (PerCoreGraphs.Count + CpuGraphColumns - 1) / CpuGraphColumns;
 
     [ObservableProperty]
     private double _memoryUsedPercent;
@@ -515,10 +519,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CpuTotalHistory = snap.CpuTotalHistory;
         CpuKernelHistory = snap.CpuKernelHistory;
 
+        int oldCoreCount = PerCoreGraphs.Count;
+        while (PerCoreGraphs.Count > snap.PerCoreTotalHistory.Count)
+            PerCoreGraphs.RemoveAt(PerCoreGraphs.Count - 1);
         while (PerCoreGraphs.Count < snap.PerCoreTotalHistory.Count)
         {
             int idx = PerCoreGraphs.Count;
             PerCoreGraphs.Add(new CoreGraphItemViewModel(idx, string.Empty));
+        }
+        if (oldCoreCount != PerCoreGraphs.Count)
+        {
+            OnPropertyChanged(nameof(CpuGraphColumns));
+            OnPropertyChanged(nameof(CpuGraphRows));
         }
         for (int i = 0; i < snap.PerCoreTotalHistory.Count; i++)
         {
@@ -669,6 +681,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
+        bool sortKeysChanged = false;
         ServiceRowViewModel? highlightedFallback = null;
         for (int targetIdx = 0; targetIdx < incoming.Count; targetIdx++)
         {
@@ -676,6 +689,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             bool hl = _highlightedServicePid.HasValue && info.Pid == _highlightedServicePid.Value;
             if (this.serviceRowsByName.TryGetValue(info.Name, out var existing))
             {
+                sortKeysChanged |= existing.Pid != info.Pid || existing.RawStatus != info.Status
+                    || existing.Description != info.Description || existing.Group != info.Group;
                 existing.UpdateFrom(info, hl);
                 if (targetIdx < Services.Count && !string.Equals(Services[targetIdx].Name, info.Name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -695,6 +710,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     highlightedFallback = created;
             }
         }
+
+        if (sortKeysChanged)
+            ServiceSortKeysChanged?.Invoke();
 
         if (prevSvcName is not null && this.serviceRowsByName.TryGetValue(prevSvcName, out var restoredSvc))
         {
@@ -882,12 +900,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 this.filteredProcessRows.RemoveAt(i);
         }
 
+        bool networkRatesChanged = false;
         for (int targetIdx = 0; targetIdx < orderedItems.Count; targetIdx++)
         {
             var entry = orderedItems[targetIdx];
             var fresh = entry.Item;
             if (this.processRowsByPid.TryGetValue(fresh.Pid, out var existing))
             {
+                networkRatesChanged |= existing.NetworkSendBytesPerSecond != fresh.NetworkSendBytesPerSecond
+                    || existing.NetworkReceiveBytesPerSecond != fresh.NetworkReceiveBytesPerSecond;
                 string previousTreePrefix = fresh.TreePrefix;
                 fresh.TreePrefix = entry.Prefix;
                 existing.UpdateFrom(fresh);
@@ -910,6 +931,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 this.filteredProcessRows.Insert(Math.Min(targetIdx, this.filteredProcessRows.Count), created);
             }
         }
+
+        if (networkRatesChanged)
+            ProcessNetworkSortKeysChanged?.Invoke();
 
         if (prevPid.HasValue)
         {
@@ -1068,18 +1092,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             g.ShowReceived = NetworkShowBytesReceived;
             g.AutoScale = UxPlusEnabled;
             g.GridOffset = GridScrollOffset;
-            g.ScaleBadge = FormatRatePerSec(a.CurrentBytesPerSecond);
+            g.ScaleBadge = TaskManager.Core.Models.ColumnDefinitions.FormatRatePerSec(a.CurrentBytesPerSecond, Loc);
         }
-    }
-
-    private string FormatRatePerSec(long bytesPerSec)
-    {
-        bool ru = Loc.Language == AppLanguage.Russian;
-        if (bytesPerSec >= 1024 * 1024)
-            return $"{bytesPerSec / (1024.0 * 1024.0):0.00} {(ru ? "МБ/с" : "MB/s")}";
-        if (bytesPerSec >= 1024)
-            return $"{bytesPerSec / 1024.0:0.0} {(ru ? "КБ/с" : "KB/s")}";
-        return $"{bytesPerSec} {(ru ? "Б/с" : "B/s")}";
     }
 
     private void UpdateStatusBarStrings()
@@ -1123,8 +1137,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UpdateStatusBarStrings();
         foreach (var appRow in Applications)
             appRow.NotifyLanguageChanged();
+        var selectedService = SelectedService;
         foreach (var svcRow in Services)
             svcRow.NotifyLanguageChanged();
+        ServiceSortKeysChanged?.Invoke();
+        SelectedService = selectedService;
         ProcessColumnsChanged?.Invoke();
         NetworkColumnsChanged?.Invoke();
         UserColumnsChanged?.Invoke();

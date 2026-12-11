@@ -1,7 +1,9 @@
 using System.Collections;
+using System.ComponentModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Collections;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -40,6 +42,8 @@ public partial class MainWindow : Window
         {
             _subscribedVm.ProcessColumnsChanged -= RebuildProcessColumns;
             _subscribedVm.NetworkColumnsChanged -= RebuildNetworkColumns;
+            _subscribedVm.ServiceSortKeysChanged -= RefreshServiceSort;
+            _subscribedVm.ProcessNetworkSortKeysChanged -= RefreshProcessNetworkSort;
             _subscribedVm.BeforeTablesSync -= this.tableScrollStabilizer.CaptureOffsets;
             _subscribedVm.AfterTablesSync -= this.tableScrollStabilizer.RestoreOffsets;
             _subscribedVm.RequestMinimizeWindow -= MinimizeWindow;
@@ -59,11 +63,14 @@ public partial class MainWindow : Window
         _subscribedVm = ViewModel;
         if (_subscribedVm is not null)
         {
+            double savedHeight = _subscribedVm.Settings.WindowHeight;
             Width = _subscribedVm.Settings.WindowWidth;
-            Height = _subscribedVm.Settings.WindowHeight;
+            Height = savedHeight;
 
             _subscribedVm.ProcessColumnsChanged += RebuildProcessColumns;
             _subscribedVm.NetworkColumnsChanged += RebuildNetworkColumns;
+            _subscribedVm.ServiceSortKeysChanged += RefreshServiceSort;
+            _subscribedVm.ProcessNetworkSortKeysChanged += RefreshProcessNetworkSort;
             _subscribedVm.BeforeTablesSync += this.tableScrollStabilizer.CaptureOffsets;
             _subscribedVm.AfterTablesSync += this.tableScrollStabilizer.RestoreOffsets;
             _subscribedVm.RequestMinimizeWindow += MinimizeWindow;
@@ -132,6 +139,17 @@ public partial class MainWindow : Window
         // Sync user drag-reordering of columns back to persistent settings (PDF p. 13)
         ProcessesGrid.ColumnReordered += (_, _) => SyncColumnOrder(ProcessesGrid, ViewModel?.Settings.VisibleProcessColumns);
         NetworkingGrid.ColumnReordered += (_, _) => SyncColumnOrder(NetworkingGrid, ViewModel?.Settings.VisibleNetworkColumns);
+
+        ConfigureServiceSorting();
+        PerformanceRootGrid.SizeChanged += (_, e) =>
+        {
+            PerformanceMetrics.Classes.Set("compact", e.NewSize.Height < 445);
+            bool narrow = e.NewSize.Width < 620;
+            PerformanceMetrics.Classes.Set("narrow", narrow);
+            PerformanceMetrics.ColumnDefinitions[0].Width = new GridLength(narrow ? 1.08 : 1, GridUnitType.Star);
+            PerformanceMetrics.ColumnDefinitions[1].Width = new GridLength(narrow ? 1.18 : 1, GridUnitType.Star);
+            PerformanceMetrics.ColumnDefinitions[2].Width = new GridLength(narrow ? 1.20 : 1, GridUnitType.Star);
+        };
 
         this.tableScrollStabilizer.Attach(ApplicationsGrid);
         this.tableScrollStabilizer.Attach(ProcessesGrid);
@@ -295,21 +313,102 @@ public partial class MainWindow : Window
 
     private void MinimizeWindow() => WindowState = WindowState.Minimized;
 
+    private void ConfigureServiceSorting()
+    {
+        Comparison<ServiceRowViewModel>[] comparers =
+        [
+            (a, b) => CompareText(a.Name, b.Name),
+            CompareServicePid,
+            (a, b) => CompareText(a.Description, b.Description),
+            (a, b) => CompareText(a.StatusText, b.StatusText),
+            (a, b) => CompareText(a.Group, b.Group)
+        ];
+
+        for (int i = 0; i < comparers.Length; i++)
+        {
+            var compare = comparers[i];
+            var column = ServicesGrid.Columns[i];
+            column.CanUserSort = true;
+            column.CustomSortComparer = Comparer<ServiceRowViewModel>.Create((a, b) =>
+            {
+                if (ReferenceEquals(a, b)) return 0;
+                if (a is null) return -1;
+                if (b is null) return 1;
+                int order = compare(a, b);
+                return order != 0 ? order : CompareText(a.Name, b.Name);
+            });
+        }
+    }
+
+    private int CompareServicePid(ServiceRowViewModel a, ServiceRowViewModel b)
+    {
+        if (a.Pid.HasValue == b.Pid.HasValue)
+            return Nullable.Compare(a.Pid, b.Pid);
+
+        // DataGrid reverses the comparator for descending order. Keep blank PIDs at the bottom.
+        int missingOrder = a.Pid.HasValue ? -1 : 1;
+        var comparer = ServicesGrid.Columns[1].CustomSortComparer;
+        var sort = ServicesGrid.CollectionView?.SortDescriptions.OfType<DataGridComparerSortDescription>()
+            .FirstOrDefault(description => ReferenceEquals(description.SourceComparer, comparer));
+        return sort?.Direction == ListSortDirection.Descending ? -missingOrder : missingOrder;
+    }
+
+    private static int CompareText(string a, string b) =>
+        StringComparer.CurrentCultureIgnoreCase.Compare(a, b);
+
+    private void RefreshServiceSort()
+    {
+        if (ServicesGrid.CollectionView is { SortDescriptions.Count: > 0 } view)
+            view.Refresh();
+    }
+
+    private void RefreshProcessNetworkSort()
+    {
+        if (ProcessesGrid.CollectionView is not { SortDescriptions.Count: > 0 } view)
+            return;
+
+        foreach (var sort in view.SortDescriptions.OfType<DataGridComparerSortDescription>())
+        {
+            if (ProcessesGrid.Columns.Any(column => column.Tag is ProcessColumnId.NetworkSend or ProcessColumnId.NetworkReceive
+                && ReferenceEquals(column.CustomSortComparer, sort.SourceComparer)))
+            {
+                view.Refresh();
+                return;
+            }
+        }
+    }
+
     public void RebuildProcessColumns()
         => BuildDynamicColumns(ProcessesGrid, CoreColumns.ProcessColumns, ViewModel?.Settings.VisibleProcessColumns,
-            row => string.IsNullOrEmpty(row.HostedServicesSummary)
-                ? $"{row.DisplayImageName} (PID {row.Pid})\n{row.ImagePathName}"
-                : $"{row.DisplayImageName} (PID {row.Pid})\nСлужбы: {row.HostedServicesSummary}\n{row.CommandLine}");
+            ProcessTooltip);
+
+    private static string ProcessTooltip(ProcessColumnId column, ProcessSnapshot row)
+    {
+        if ((column == ProcessColumnId.NetworkSend && row.NetworkSendBytesPerSecond is null)
+            || (column == ProcessColumnId.NetworkReceive && row.NetworkReceiveBytesPerSecond is null))
+        {
+            return Localizer.Instance[row.NetworkState switch
+            {
+                ProcessNetworkState.AccessDenied => "Proc_NetworkAccessDenied",
+                ProcessNetworkState.Unsupported => "Proc_NetworkUnsupported",
+                _ => "Proc_NetworkWaiting"
+            }];
+        }
+
+        return string.IsNullOrEmpty(row.HostedServicesSummary)
+            ? $"{row.DisplayImageName} (PID {row.Pid})\n{row.ImagePathName}"
+            : $"{row.DisplayImageName} (PID {row.Pid})\n{Localizer.Instance["Tab_Services"]}: {row.HostedServicesSummary}\n{row.CommandLine}";
+    }
 
     public void RebuildNetworkColumns()
         => BuildDynamicColumns(NetworkingGrid, CoreColumns.NetworkColumns, ViewModel?.Settings.VisibleNetworkColumns,
-            row => $"{row.AdapterName} — {row.AdapterDescription}");
+            (_, row) => $"{row.AdapterName} — {row.AdapterDescription}");
 
     private static void BuildDynamicColumns<TId, TRow>(
         DataGrid grid,
         IReadOnlyList<ColumnDescriptor<TId, TRow>> allDescriptors,
         List<TId>? visibleIds,
-        Func<TRow, string> tooltipBuilder)
+        Func<TId, TRow, string> tooltipBuilder)
         where TId : struct, Enum
         where TRow : class
     {
@@ -337,7 +436,7 @@ public partial class MainWindow : Window
                 CanUserResize = true,
                 CustomSortComparer = new TypedRowComparer<TRow>(desc.SortKeySelector),
                 CellTemplate = new FuncDataTemplate<TRow>((_, _) =>
-                    new LiveMetricTextBlock<TRow>(desc.FormatValue, tooltipBuilder, desc.IsRightAligned))
+                    new LiveMetricTextBlock<TRow>(desc.FormatValue, row => tooltipBuilder(id, row), desc.IsRightAligned))
             };
 
             grid.Columns.Add(col);

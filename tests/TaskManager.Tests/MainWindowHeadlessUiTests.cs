@@ -61,6 +61,95 @@ public sealed class MainWindowHeadlessUiTests
     }
 
     [AvaloniaFact]
+    public void ServicesTable_SortsNumericPidAndKeepsSelectionOnRefresh()
+    {
+        var platform = new FakePlatformMonitorSuite
+        {
+            ServiceSamples =
+            [
+                new("one", 10, "X", ServiceRunStatus.Running, "Z"),
+                new("two", 2, "Y", ServiceRunStatus.Running, "Z"),
+                new("three", 100, "W", ServiceRunStatus.Running, "Z"),
+                new("missing", null, "Z", ServiceRunStatus.Stopped, "Y")
+            ]
+        };
+        using var engine = new MonitoringEngine(platform);
+        var configPath = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
+        using var vm = new MainWindowViewModel(engine, new SettingsService(configPath),
+            new TaskManagerSettings { LastSelectedTabIndex = 2, WindowWidth = 520, WindowHeight = 410 }, startTimer: false);
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+        try
+        {
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, false), true);
+            Assert.Equal(410, window.Height);
+            var grid = window.FindControl<DataGrid>("ServicesGrid")!;
+            Assert.All(grid.Columns, column => Assert.NotNull(column.CustomSortComparer));
+            var pidColumn = grid.Columns[1];
+            pidColumn.Sort(System.ComponentModel.ListSortDirection.Ascending);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([2, 10, 100, null], grid.CollectionView.Cast<ServiceRowViewModel>().Select(row => row.Pid));
+
+            pidColumn.Sort(System.ComponentModel.ListSortDirection.Descending);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([100, 10, 2, null], grid.CollectionView.Cast<ServiceRowViewModel>().Select(row => row.Pid));
+
+            vm.SelectedService = vm.Services.Single(row => row.Name == "two");
+            var selected = vm.SelectedService;
+            platform.ServiceSamples = platform.ServiceSamples.Select(service => service.Name == "two"
+                ? service with { Pid = 101 } : service).ToArray();
+            vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, false), true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([101, 100, 10, null], grid.CollectionView.Cast<ServiceRowViewModel>().Select(row => row.Pid));
+            Assert.Same(selected, vm.SelectedService);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(configPath);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ProcessesTable_ResortsWhenNetworkRatesChange()
+    {
+        var platform = new TreeFakePlatformMonitorSuite();
+        using var engine = new MonitoringEngine(platform);
+        var configPath = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
+        using var vm = new MainWindowViewModel(engine, new SettingsService(configPath),
+            new TaskManagerSettings { LastSelectedTabIndex = 1 }, startTimer: false);
+        var window = new MainWindow { DataContext = vm };
+        window.Show();
+        try
+        {
+            void ApplyRates(long first, long second)
+            {
+                var snap = engine.Poll(true, false, false, false);
+                snap.Processes.Single(row => row.Pid == 1000).NetworkSendBytesPerSecond = first;
+                snap.Processes.Single(row => row.Pid == 2000).NetworkSendBytesPerSecond = second;
+                vm.ApplySnapshotOnUiThread(snap, true);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            ApplyRates(2000, 100);
+            var grid = window.FindControl<DataGrid>("ProcessesGrid")!;
+            grid.Columns.Single(c => c.Tag is ProcessColumnId.NetworkSend).Sort(System.ComponentModel.ListSortDirection.Descending);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1000, grid.CollectionView.Cast<ProcessSnapshot>().First().Pid);
+            vm.SelectedProcess = vm.FilteredProcesses.Single(row => row.Pid == 1000);
+
+            ApplyRates(100, 3000);
+            Assert.Equal(2000, grid.CollectionView.Cast<ProcessSnapshot>().First().Pid);
+            Assert.Equal(1000, vm.SelectedProcess?.Pid);
+        }
+        finally
+        {
+            window.Close();
+            File.Delete(configPath);
+        }
+    }
+
+    [AvaloniaFact]
     public void NetworkingTable_FiltersByConnectionStatusAndKeepsIdleAdapters()
     {
         var connected = new NetworkAdapterRawSample { AdapterId = "wifi", AdapterName = "Wi-Fi", IsOperational = true };
@@ -95,7 +184,7 @@ public sealed class MainWindowHeadlessUiTests
     }
 
     [AvaloniaFact]
-    public void MainWindow_ContextMenus_31And26Columns_CtrlFreeze_TinyFootprint_AndAppIcon()
+    public void MainWindow_ContextMenus_33And26Columns_CtrlFreeze_TinyFootprint_AndAppIcon()
     {
         string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
         try
@@ -126,16 +215,16 @@ public sealed class MainWindowHeadlessUiTests
                 Assert.False(winMenu.IsVisible);
             }
 
-            // 2. Enable all 31 Process columns & all 26 Networking columns dynamically
+            // 2. Enable all 33 Process columns & all 26 Networking columns dynamically
             var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
-            Assert.Equal(6, procGrid.Columns.Count);
+            Assert.Equal(8, procGrid.Columns.Count);
             Assert.Equal(14, procGrid.FontSize);
             Assert.True(procGrid.RowHeight >= 24);
             Assert.True(procGrid.ColumnHeaderHeight >= 27);
             Assert.Contains(procGrid.Columns, c => c.Tag is ProcessColumnId id && id == ProcessColumnId.CommandLine);
             settings.VisibleProcessColumns = CoreColumns.ProcessColumns.Select(c => c.Id).ToList();
             window.RebuildProcessColumns();
-            Assert.Equal(31, procGrid.Columns.Count);
+            Assert.Equal(33, procGrid.Columns.Count);
 
             var netGrid = window.FindControl<DataGrid>("NetworkingGrid")!;
             Assert.Equal(4, netGrid.Columns.Count);

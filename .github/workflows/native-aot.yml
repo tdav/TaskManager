@@ -36,6 +36,11 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '11.0.100'
+      - name: Install Linux BPF build dependencies
+        if: matrix.rid == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libbpf-dev
       - name: Publish Native AOT
         id: publish
         shell: pwsh
@@ -69,6 +74,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             if (!(Test-Path (Join-Path $publishDir 'TaskManager-256.png') -PathType Leaf)) {
               throw 'Missing Linux launcher icon.'
+            }
+            if (!(Test-Path (Join-Path $publishDir 'process-network.bpf.o') -PathType Leaf)) {
+              throw 'Missing Linux process-network BPF object.'
             }
             tar -czf $asset -C $publishDir .
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

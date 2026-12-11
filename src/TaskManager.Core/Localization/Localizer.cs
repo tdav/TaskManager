@@ -170,6 +170,11 @@ public sealed class Localizer : INotifyPropertyChanged
         ["PCol_29"] = "Виртуализация UAC",
         ["PCol_30"] = "Описание",
         ["PCol_31"] = "Предотвращение выполнения данных (DEP)",
+        ["PCol_NetworkSend"] = "Отправка",
+        ["PCol_NetworkReceive"] = "Приём",
+        ["Proc_NetworkWaiting"] = "Нет замера сетевого трафика для этого процесса.",
+        ["Proc_NetworkAccessDenied"] = "Недостаточно прав для сбора сетевых данных по процессам.",
+        ["Proc_NetworkUnsupported"] = "Сбор сетевых данных по процессам недоступен в этой конфигурации системы.",
 
         // UAC / DEP values
         ["Val_Enabled"] = "Включено",
@@ -419,6 +424,11 @@ public sealed class Localizer : INotifyPropertyChanged
         ["PCol_29"] = "UAC Virtualization",
         ["PCol_30"] = "Description",
         ["PCol_31"] = "Data Execution Prevention (DEP)",
+        ["PCol_NetworkSend"] = "Send",
+        ["PCol_NetworkReceive"] = "Receive",
+        ["Proc_NetworkWaiting"] = "No network traffic sample is available for this process.",
+        ["Proc_NetworkAccessDenied"] = "Insufficient permissions to collect per-process network traffic.",
+        ["Proc_NetworkUnsupported"] = "Per-process network monitoring is unavailable in this system configuration.",
 
         ["Val_Enabled"] = "Enabled",
         ["Val_Disabled"] = "Disabled",

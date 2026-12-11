@@ -6,6 +6,7 @@ namespace TaskManager.Core.Services;
 
 public sealed class TaskManagerSettings
 {
+    internal const int CurrentSchemaVersion = 3;
     public AppLanguage Language { get; set; } = AppLanguage.Russian;
     public UpdateSpeed UpdateSpeed { get; set; } = UpdateSpeed.Normal;
 
@@ -74,6 +75,19 @@ public sealed class TaskManagerSettings
             SchemaVersion = 2;
         }
 
+        if (SchemaVersion < CurrentSchemaVersion)
+        {
+            VisibleProcessColumns.RemoveAll(column => column is ProcessColumnId.NetworkSend or ProcessColumnId.NetworkReceive);
+            int anchor = VisibleProcessColumns.IndexOf(ProcessColumnId.PrivateWorkingSet);
+            if (anchor < 0)
+                anchor = VisibleProcessColumns.IndexOf(ProcessColumnId.CpuUsage);
+
+            int index = anchor < 0 ? VisibleProcessColumns.Count : anchor + 1;
+            VisibleProcessColumns.InsertRange(index,
+                [ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive]);
+            SchemaVersion = CurrentSchemaVersion;
+        }
+
         WindowWidth = Math.Clamp(WindowWidth, 420, 3840);
         WindowHeight = Math.Clamp(WindowHeight, 360, 2160);
         LastSelectedTabIndex = Math.Clamp(LastSelectedTabIndex, 0, 4);
@@ -122,7 +136,7 @@ public sealed class SettingsService
             // Corrupted config falls back cleanly to factory defaults ("fail and bail" immunity)
         }
 
-        var def = new TaskManagerSettings { SchemaVersion = 2 };
+        var def = new TaskManagerSettings { SchemaVersion = TaskManagerSettings.CurrentSchemaVersion };
         return def;
     }
 
@@ -155,7 +169,7 @@ public sealed class SettingsService
             // Ignore deletion error
         }
 
-        var fresh = new TaskManagerSettings { SchemaVersion = 2 };
+        var fresh = new TaskManagerSettings { SchemaVersion = TaskManagerSettings.CurrentSchemaVersion };
         Save(fresh);
         return fresh;
     }
