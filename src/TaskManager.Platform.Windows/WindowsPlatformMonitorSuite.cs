@@ -21,6 +21,7 @@ public sealed class WindowsPlatformMonitorSuite : IPlatformMonitorSuite
     public IWindowProvider Windows { get; } = new Win32WindowProvider();
     public IServiceProviderBackend Services { get; } = new Win32ServiceProvider();
     public INetworkProvider Network { get; } = new CrossPlatformNetworkProvider();
+    public IProcessAcceleratorProvider Accelerators { get; } = new WindowsAcceleratorProvider();
     public IProcessNetworkProvider ProcessNetwork { get; } = new WindowsProcessNetworkProvider();
     public IUserSessionProvider Users { get; } = new Win32UserSessionProvider();
 }

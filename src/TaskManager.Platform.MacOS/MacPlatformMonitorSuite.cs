@@ -18,6 +18,7 @@ public sealed class MacPlatformMonitorSuite : IPlatformMonitorSuite
     public IWindowProvider Windows { get; } = new MacWindowProvider();
     public IServiceProviderBackend Services { get; } = new MacServiceProvider();
     public INetworkProvider Network { get; } = new CrossPlatformNetworkProvider();
+    public IProcessAcceleratorProvider Accelerators { get; } = new MacAcceleratorProvider();
     public IProcessNetworkProvider ProcessNetwork { get; } = new MacProcessNetworkProvider();
     public IUserSessionProvider Users { get; } = new MacUserSessionProvider();
 }

@@ -16,6 +16,9 @@ fi
 
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+mkdir -p "$bundle/Contents/Library/LaunchDaemons"
+install -m 644 "$script_dir/com.github.tdav.taskmanager.ane.plist" "$bundle/Contents/Library/LaunchDaemons/"
+plutil -lint "$bundle/Contents/Library/LaunchDaemons/com.github.tdav.taskmanager.ane.plist"
 install -m 755 "$executable" "$bundle/Contents/MacOS/TaskManager"
 install -m 644 "$script_dir/../src/TaskManager/Assets/Icons/TaskManager.icns" "$bundle/Contents/Resources/TaskManager.icns"
 cat > "$bundle/Contents/Info.plist" <<PLIST

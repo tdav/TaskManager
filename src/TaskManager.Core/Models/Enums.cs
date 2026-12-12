@@ -66,7 +66,7 @@ public enum WindowArrangeMode
 }
 
 /// <summary>
-/// All 31 columns of the Windows 7 Task Manager "Processes" tab (PDF pp. 13-22).
+/// Stable process column identifiers, independent of display order.
 /// </summary>
 public enum ProcessColumnId
 {
@@ -102,7 +102,9 @@ public enum ProcessColumnId
     Description = 30,         // 30. Описание (Default)
     Dep = 31,                 // 31. Предотвращение выполнения данных (DEP)
     NetworkSend = 32,
-    NetworkReceive = 33
+    NetworkReceive = 33,
+    GpuUsage = 34,
+    NpuUsage = 35 // Legacy settings (schema 4) only.
 }
 
 /// <summary>

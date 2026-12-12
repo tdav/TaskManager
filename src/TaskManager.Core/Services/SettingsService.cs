@@ -4,9 +4,26 @@ using TaskManager.Core.Models;
 
 namespace TaskManager.Core.Services;
 
-public sealed class TaskManagerSettings
+public class WindowPlacement
 {
-    internal const int CurrentSchemaVersion = 3;
+    public double WindowWidth { get; set; } = 760;
+    public double WindowHeight { get; set; } = 600;
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public bool Maximized { get; set; }
+}
+
+public sealed class TableLayout
+{
+    public List<string> Order { get; set; } = [];
+    public Dictionary<string, double> Widths { get; set; } = [];
+    public string? SortColumn { get; set; }
+    public bool Descending { get; set; }
+}
+
+public sealed class TaskManagerSettings : WindowPlacement
+{
+    internal const int CurrentSchemaVersion = 5;
     public AppLanguage Language { get; set; } = AppLanguage.Russian;
     public UpdateSpeed UpdateSpeed { get; set; } = UpdateSpeed.Normal;
 
@@ -34,8 +51,15 @@ public sealed class TaskManagerSettings
     public bool UxPlusEnabled { get; set; } = true;
 
     public int LastSelectedTabIndex { get; set; } = 0; // Applications tab opens by default in Win7 (PDF p. 10)
-    public double WindowWidth { get; set; } = 760;
-    public double WindowHeight { get; set; } = 600;
+    public bool ExtendedNpuMonitoring { get; set; }
+    public bool TinyFootprint { get; set; }
+    public bool ResourceMonitorOpen { get; set; }
+    public WindowPlacement ResourceMonitor { get; set; } = new() { WindowWidth = 740, WindowHeight = 520 };
+    public TableLayout ApplicationsTable { get; set; } = new();
+    public TableLayout ProcessesTable { get; set; } = new();
+    public TableLayout ServicesTable { get; set; } = new();
+    public TableLayout NetworkTable { get; set; } = new();
+    public TableLayout ResourceTable { get; set; } = new();
 
     public List<ProcessColumnId> VisibleProcessColumns { get; set; } = CreateDefaultProcessColumns();
     public List<NetworkColumnId> VisibleNetworkColumns { get; set; } = CreateDefaultNetworkColumns();
@@ -61,6 +85,18 @@ public sealed class TaskManagerSettings
 
     public void Normalize()
     {
+        ResourceMonitor ??= new() { WindowWidth = 740, WindowHeight = 520 };
+        ApplicationsTable ??= new();
+        ProcessesTable ??= new();
+        ServicesTable ??= new();
+        NetworkTable ??= new();
+        ResourceTable ??= new();
+        foreach (var table in new[] { ApplicationsTable, ProcessesTable, ServicesTable, NetworkTable, ResourceTable })
+        {
+            table.Order ??= [];
+            table.Widths ??= [];
+        }
+
         if (!VisibleProcessColumns.Contains(ProcessColumnId.ImageName))
             VisibleProcessColumns.Insert(0, ProcessColumnId.ImageName);
         if (!VisibleNetworkColumns.Contains(NetworkColumnId.AdapterName))
@@ -75,7 +111,7 @@ public sealed class TaskManagerSettings
             SchemaVersion = 2;
         }
 
-        if (SchemaVersion < CurrentSchemaVersion)
+        if (SchemaVersion < 3)
         {
             VisibleProcessColumns.RemoveAll(column => column is ProcessColumnId.NetworkSend or ProcessColumnId.NetworkReceive);
             int anchor = VisibleProcessColumns.IndexOf(ProcessColumnId.PrivateWorkingSet);
@@ -85,11 +121,41 @@ public sealed class TaskManagerSettings
             int index = anchor < 0 ? VisibleProcessColumns.Count : anchor + 1;
             VisibleProcessColumns.InsertRange(index,
                 [ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive]);
-            SchemaVersion = CurrentSchemaVersion;
         }
 
-        WindowWidth = Math.Clamp(WindowWidth, 420, 3840);
-        WindowHeight = Math.Clamp(WindowHeight, 360, 2160);
+        if (SchemaVersion < 4)
+        {
+            ProcessColumnId[] oldDefaults =
+            [
+                ProcessColumnId.ImageName, ProcessColumnId.UserName, ProcessColumnId.CpuUsage,
+                ProcessColumnId.PrivateWorkingSet, ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive,
+                ProcessColumnId.CommandLine, ProcessColumnId.Description
+            ];
+            if (VisibleProcessColumns.SequenceEqual(oldDefaults))
+                VisibleProcessColumns = CreateDefaultProcessColumns();
+            else
+            {
+                VisibleProcessColumns.RemoveAll(id => id is ProcessColumnId.GpuUsage or ProcessColumnId.NpuUsage);
+                int anchor = VisibleProcessColumns.IndexOf(ProcessColumnId.CpuUsage);
+                if (anchor < 0) anchor = VisibleProcessColumns.IndexOf(ProcessColumnId.ImageName);
+                VisibleProcessColumns.Insert(anchor + 1, ProcessColumnId.GpuUsage);
+            }
+        }
+
+        // Keep the enum value readable so old JSON never resets unrelated preferences.
+        const string legacy = nameof(ProcessColumnId.NpuUsage);
+        VisibleProcessColumns.RemoveAll(id => id == ProcessColumnId.NpuUsage);
+        ProcessesTable.Order.RemoveAll(id => id == legacy);
+        ProcessesTable.Widths.Remove(legacy);
+        if (ProcessesTable.SortColumn == legacy)
+        {
+            ProcessesTable.SortColumn = null;
+            ProcessesTable.Descending = false;
+        }
+        SchemaVersion = Math.Max(SchemaVersion, CurrentSchemaVersion);
+
+        WindowWidth = Math.Max(WindowWidth, 320);
+        WindowHeight = Math.Max(WindowHeight, 240);
         LastSelectedTabIndex = Math.Clamp(LastSelectedTabIndex, 0, 4);
     }
 }
@@ -149,7 +215,13 @@ public sealed class SettingsService
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
             var json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.TaskManagerSettings);
-            File.WriteAllText(_settingsPath, json);
+            string temporary = _settingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, json);
+                File.Move(temporary, _settingsPath, overwrite: true);
+            }
+            finally { File.Delete(temporary); }
         }
         catch
         {

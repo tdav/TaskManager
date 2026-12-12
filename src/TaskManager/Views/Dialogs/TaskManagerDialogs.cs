@@ -193,15 +193,19 @@ public static class TaskManagerDialogs
         {
             foreach (var (_, cb) in checkboxes) cb.IsChecked = true;
         };
+        bool resetOrder = false;
         resetBtn.Click += (_, _) =>
         {
+            resetOrder = true;
             foreach (var (d, cb) in checkboxes) cb.IsChecked = d.IsPinned || d.DefaultVisible;
         };
         okBtn.Click += (_, _) =>
         {
             // Preserve existing order for columns that stayed visible; append newly checked ones
             var selectedIds = checkboxes.Where(x => x.Box.IsChecked == true).Select(x => x.Desc.Id).ToHashSet();
-            var updated = visibleColumns.Where(id => selectedIds.Contains(id)).ToList();
+            var available = descriptors.Select(d => d.Id).ToHashSet();
+            var updated = resetOrder ? new List<TId>() :
+                visibleColumns.Where(id => !available.Contains(id) || selectedIds.Contains(id)).ToList();
             foreach (var (d, _) in checkboxes)
             {
                 if (selectedIds.Contains(d.Id) && !updated.Contains(d.Id))

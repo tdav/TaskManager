@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia;
+using TaskManager.Platform.MacOS;
 
 namespace TaskManager;
 
@@ -8,6 +9,12 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (OperatingSystem.IsMacOS() && args is [MacNpuHelper.Argument])
+        {
+            MacNpuHelper.Run();
+            return;
+        }
+
         // Classic Windows 7 Task Manager "fail and bail" design (PDF pp. 1-2):
         // Run at High scheduling priority so UI preempts runaway Normal-priority processes.
         try

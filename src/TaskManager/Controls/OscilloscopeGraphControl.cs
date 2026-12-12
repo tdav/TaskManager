@@ -237,9 +237,22 @@ public sealed class OscilloscopeGraphControl : Control
         int maxPoints = Math.Max(2, (int)Math.Ceiling((width - 2) / stepX) + 1);
         int count = values.Count;
         int startIdx = Math.Max(0, count - maxPoints);
-        int visibleCount = count - startIdx;
-        if (visibleCount <= 0) return;
+        // Missing samples break the curve without drawing a false fall to zero.
+        while (startIdx < count)
+        {
+            while (startIdx < count && !double.IsFinite(values[startIdx])) startIdx++;
+            int end = startIdx;
+            while (end < count && double.IsFinite(values[end])) end++;
+            if (end > startIdx)
+                DrawSegment(context, values, maxScale, width - (count - end) * stepX, height, pen,
+                    areaFill, startIdx, end - startIdx, stepX);
+            startIdx = end;
+        }
+    }
 
+    private static void DrawSegment(DrawingContext context, IReadOnlyList<double> values, double maxScale,
+        double width, double height, IPen pen, IBrush? areaFill, int startIdx, int visibleCount, double stepX)
+    {
         double plotTop = 2.0;
         double plotBottom = height - 2.0;
         double plotHeight = Math.Max(1.0, plotBottom - plotTop);

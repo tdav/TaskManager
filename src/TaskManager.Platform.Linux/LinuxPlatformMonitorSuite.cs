@@ -20,6 +20,7 @@ public sealed class LinuxPlatformMonitorSuite : IPlatformMonitorSuite
     public IWindowProvider Windows { get; } = new LinuxWindowProvider();
     public IServiceProviderBackend Services { get; } = new LinuxServiceProvider();
     public INetworkProvider Network { get; } = new CrossPlatformNetworkProvider();
+    public IProcessAcceleratorProvider Accelerators { get; } = new LinuxAcceleratorProvider();
     public IProcessNetworkProvider ProcessNetwork { get; } = new LinuxProcessNetworkProvider();
     public IUserSessionProvider Users { get; } = new LinuxUserSessionProvider();
 }

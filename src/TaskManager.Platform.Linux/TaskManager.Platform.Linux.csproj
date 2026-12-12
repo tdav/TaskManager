@@ -3,6 +3,7 @@
     <RootNamespace>TaskManager.Platform.Linux</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="TaskManager.Tests" />
     <ProjectReference Include="..\TaskManager.Core\TaskManager.Core.csproj" />
   </ItemGroup>
 </Project>

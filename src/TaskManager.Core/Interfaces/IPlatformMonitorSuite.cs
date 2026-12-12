@@ -63,6 +63,22 @@ public interface IProcessNetworkProvider : IDisposable
     ProcessNetworkSample Sample(IReadOnlyList<ProcessRawSample> processes);
 }
 
+public interface IProcessAcceleratorProvider : IDisposable
+{
+    AcceleratorSample Sample(IReadOnlyList<ProcessRawSample> processes, bool resetBaseline = false);
+}
+
+public interface INpuTelemetryProvider
+{
+    string? DeviceName { get; }
+    NpuTelemetrySnapshot SampleNpu(bool resetBaseline, bool extended);
+}
+
+public interface IExtendedNpuMonitoring
+{
+    bool Configure(bool enabled);
+}
+
 public interface IPlatformMonitorSuite
 {
     string PlatformName { get; }
@@ -72,5 +88,7 @@ public interface IPlatformMonitorSuite
     IServiceProviderBackend Services { get; }
     INetworkProvider Network { get; }
     IProcessNetworkProvider? ProcessNetwork => null;
+    IProcessAcceleratorProvider? Accelerators => null;
+    INpuTelemetryProvider? Npu => Accelerators as INpuTelemetryProvider;
     IUserSessionProvider Users { get; }
 }

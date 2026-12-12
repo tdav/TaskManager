@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using TaskManager.Core.Interfaces;
 using TaskManager.Core.Models;
 
@@ -27,8 +28,12 @@ public sealed class MonitoringEngine : IDisposable
     private readonly List<double> _memPercentHistory = new(HistoryCapacity);
     private readonly List<long> _memMbHistory = new(HistoryCapacity);
 
+    private readonly List<double> _gpuHistory = new(HistoryCapacity);
+    private readonly List<double> _npuHistory = new(HistoryCapacity);
+    private bool _resetNpu = true;
     private bool _networkCollectionActivated;
     private bool _disposed;
+    private readonly AcceleratorUsageCalculator _acceleratorUsage = new();
     private readonly ProcessNetworkRateCalculator _processNetworkRates = new();
 
     public MonitoringEngine(IPlatformMonitorSuite platform)
@@ -47,6 +52,7 @@ public sealed class MonitoringEngine : IDisposable
 
             _disposed = true;
             _platform.ProcessNetwork?.Dispose();
+            _platform.Accelerators?.Dispose();
         }
     }
 
@@ -81,7 +87,9 @@ public sealed class MonitoringEngine : IDisposable
         bool showAllUsers,
         bool networkTabAlwaysActive,
         bool networkShowCumulativeData,
-        bool isNetworkTabCurrentlyOpen)
+        bool isNetworkTabCurrentlyOpen,
+        bool extendedNpuMonitoring = false,
+        bool resetAcceleratorBaseline = false)
     {
         lock (_sync)
         {
@@ -108,7 +116,7 @@ public sealed class MonitoringEngine : IDisposable
                     g => g.Key,
                     g => string.Join(", ", g.Select(x => x.Name).Take(8)));
 
-            // 3. Processes (all 31 columns + deltas + System Idle Process PID 0)
+            // 3. Processes (metrics + deltas + System Idle Process PID 0)
             var rawProcs = _platform.Processes.GetProcesses(showAllUsers);
             var processes = ComputeProcessSnapshots(
                 rawProcs,
@@ -117,6 +125,26 @@ public sealed class MonitoringEngine : IDisposable
                 perfSnapshot.TotalCpuPercent,
                 servicesByPid);
             ApplyProcessNetwork(rawProcs, processes);
+            double? gpu = null;
+            if (_platform.Accelerators is { } accelerators)
+            {
+                try
+                {
+                    if (resetAcceleratorBaseline) _acceleratorUsage.Reset();
+                    var sample = accelerators.Sample(rawProcs, resetAcceleratorBaseline);
+                    if (sample.GpuActivityPercent is >= 0 and <= 100) gpu = sample.GpuActivityPercent;
+                    _acceleratorUsage.Apply(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency,
+                        rawProcs, sample.Counters, processes);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException
+                    or DllNotFoundException or EntryPointNotFoundException)
+                {
+                    _acceleratorUsage.Reset();
+                }
+            }
+
+            AppendHistory(_gpuHistory, gpu ?? double.NaN);
+            var npu = ReadNpu(resetAcceleratorBaseline, extendedNpuMonitoring);
 
             // 4. Applications (user taskbar windows)
             var apps = _platform.Windows.GetApplicationWindows();
@@ -139,6 +167,10 @@ public sealed class MonitoringEngine : IDisposable
                 Processes = processes,
                 Services = services,
                 Performance = perfSnapshot,
+                GpuActivityPercent = gpu,
+                GpuActivityHistory = _gpuHistory.ToArray(),
+                Npu = npu,
+                NpuActivityHistory = _npuHistory.ToArray(),
                 NetworkAdapters = netSnapshots,
                 Users = users,
                 CpuTotalHistory = _cpuTotalHistory.ToArray(),
@@ -149,6 +181,25 @@ public sealed class MonitoringEngine : IDisposable
                 MemoryUsedMbHistory = _memMbHistory.ToArray()
             };
         }
+    }
+
+    private NpuTelemetrySnapshot? ReadNpu(bool reset, bool extended)
+    {
+        if (_platform.Npu is not { DeviceName: { } name } provider) return null;
+        NpuTelemetrySnapshot sample;
+        try
+        {
+            sample = provider.SampleNpu(reset || _resetNpu, extended);
+            _resetNpu = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException
+            or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            _resetNpu = true;
+            sample = new(name, null);
+        }
+        AppendHistory(_npuHistory, sample.ActivityPercent ?? double.NaN);
+        return sample;
     }
 
     private SystemPerformanceSnapshot ComputePerformanceSnapshot(SystemPerformanceRawSample raw)
@@ -281,7 +332,7 @@ public sealed class MonitoringEngine : IDisposable
                 {
                     if (raw.IsSystemIdle || raw.Pid == 0)
                     {
-                        cpuPct = Math.Clamp(100.0 - systemTotalCpuPercent, 0.0, 99.0);
+                        cpuPct = Math.Clamp(100.0 - systemTotalCpuPercent, 0.0, 100.0);
                     }
                     else
                     {
@@ -305,7 +356,7 @@ public sealed class MonitoringEngine : IDisposable
             {
                 creationOrder = raw.Pid == 0 ? 0 : _nextCreationOrder++;
                 if (raw.IsSystemIdle || raw.Pid == 0)
-                    cpuPct = Math.Clamp(100.0 - systemTotalCpuPercent, 0.0, 99.0);
+                    cpuPct = Math.Clamp(100.0 - systemTotalCpuPercent, 0.0, 100.0);
             }
 
             _prevProcesses[raw.Pid] = new PrevProcessState(
@@ -365,7 +416,7 @@ public sealed class MonitoringEngine : IDisposable
         // Synthesize Windows 7 canonical "System Idle Process" (PID 0) when showAllUsers is active on Unix
         if (!hasIdleProcess && rawList.Count > 0)
         {
-            double idlePct = Math.Clamp(100.0 - systemTotalCpuPercent, 0.0, 99.0);
+            double idlePct = Math.Clamp(100.0 - systemTotalCpuPercent, 0.0, 100.0);
             result.Insert(0, new ProcessSnapshot
             {
                 Pid = 0,

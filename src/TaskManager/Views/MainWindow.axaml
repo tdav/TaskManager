@@ -45,6 +45,11 @@
                           Header="{Binding [Menu_Options_ShowProcessTree], Source={x:Static loc:Localizer.Instance}}"
                           ToggleType="CheckBox"
                           IsChecked="{Binding ShowProcessesAsTree, Mode=TwoWay}" />
+                <MenuItem Header="{Binding [Npu_Extended], Source={x:Static loc:Localizer.Instance}}"
+                          IsVisible="{Binding CanConfigureNpu}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding ExtendedNpuMonitoring, Mode=OneWay}"
+                          Command="{Binding ToggleNpuMonitoringCommand}" />
                 <MenuItem x:Name="MenuDarkModeToggle"
                           Header="{Binding [Menu_Options_DarkMode], Source={x:Static loc:Localizer.Instance}}"
                           ToggleType="CheckBox"
@@ -419,92 +424,161 @@
                           Classes.normalChrome="{Binding IsNormalChromeVisible}"
                           Background="Transparent"
                           Margin="4"
-                          RowDefinitions="0.82*,*,Auto,Auto">
+                          RowDefinitions="*,Auto,Auto">
                         <Grid.Styles>
                             <Style Selector="Grid#PerformanceRootGrid.normalChrome">
-                                <Setter Property="MinHeight" Value="360" />
+                                <Setter Property="MinHeight" Value="528" />
                             </Style>
                         </Grid.Styles>
 
-                        <!-- Row 0: CPU Meter & CPU Usage History (Single or Per-Core Grid) -->
-                        <Grid Grid.Row="0" ColumnDefinitions="132,*" Margin="0,0,0,6">
-                            <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top"
-                                               Text="{Binding [Perf_CpuUsage], Source={x:Static loc:Localizer.Instance}}"
-                                               Margin="0,0,0,4"
-                                               TextWrapping="Wrap" />
-                                    <ctrl:VerticalBarMeterControl ValuePercent="{Binding CpuUsagePercent}"
-                                                                  SecondaryPercent="{Binding KernelUsagePercent}"
-                                                                  ShowSecondary="{Binding ShowKernelTimes}"
-                                                                  DisplayText="{Binding CpuMeterText}" />
-                                </DockPanel>
-                            </Border>
+                        <UniformGrid x:Name="PerformanceCharts" Columns="1" RowSpacing="6" Margin="0,0,0,6">
+                            <UniformGrid.Styles>
+                                <Style Selector="UniformGrid#PerformanceCharts > :is(Panel)">
+                                    <Setter Property="MinHeight" Value="94" />
+                                </Style>
+                            </UniformGrid.Styles>
+                            <!-- CPU -->
+                            <Grid x:Name="CpuPanel" ColumnDefinitions="132,*">
+                                <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Top"
+                                                   Text="{Binding [Perf_CpuUsage], Source={x:Static loc:Localizer.Instance}}"
+                                                   Margin="0,0,0,4"
+                                                   TextWrapping="Wrap" />
+                                        <ctrl:VerticalBarMeterControl ValuePercent="{Binding CpuUsagePercent}"
+                                                                      SecondaryPercent="{Binding KernelUsagePercent}"
+                                                                      ShowSecondary="{Binding ShowKernelTimes}"
+                                                                      DisplayText="{Binding CpuMeterText}" />
+                                    </DockPanel>
+                                </Border>
 
-                            <Border Grid.Column="1" Classes="win7group">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top"
-                                               Text="{Binding [Perf_CpuHistory], Source={x:Static loc:Localizer.Instance}}"
-                                               Margin="0,0,0,4" />
-                                    <Panel>
-                                        <!-- Single combined CPU graph -->
-                                        <ctrl:OscilloscopeGraphControl IsVisible="{Binding IsCpuHistoryAllInOne}"
-                                                                       PrimaryValues="{Binding CpuTotalHistory}"
-                                                                       SecondaryValues="{Binding CpuKernelHistory}"
+                                <Border Grid.Column="1" Classes="win7group">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Top"
+                                                   Text="{Binding [Perf_CpuHistory], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                                   Margin="0,0,0,4" />
+                                        <Panel>
+                                            <!-- Single combined CPU graph -->
+                                            <ctrl:OscilloscopeGraphControl IsVisible="{Binding IsCpuHistoryAllInOne}"
+                                                                           PrimaryValues="{Binding CpuTotalHistory}"
+                                                                           SecondaryValues="{Binding CpuKernelHistory}"
+                                                                           ShowPrimary="True"
+                                                                           ShowSecondary="{Binding ShowKernelTimes}"
+                                                                           GridOffset="{Binding GridScrollOffset}" />
+
+                                            <!-- Multi-core CPU graphs (supports >64 logical CPUs) -->
+                                            <ItemsControl IsVisible="{Binding CpuHistoryPerCore}"
+                                                          ItemsSource="{Binding PerCoreGraphs}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate x:DataType="vm:MainWindowViewModel">
+                                                        <UniformGrid Columns="{Binding CpuGraphColumns}" Rows="{Binding CpuGraphRows}" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:CoreGraphItemViewModel">
+                                                        <ctrl:OscilloscopeGraphControl Margin="1"
+                                                                                       PrimaryValues="{Binding TotalHistory}"
+                                                                                       SecondaryValues="{Binding KernelHistory}"
+                                                                                       ShowPrimary="True"
+                                                                                       ShowSecondary="{Binding ShowKernelTimes}"
+                                                                                       GridOffset="{Binding GridOffset}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Panel>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
+
+                            <UniformGrid x:Name="AcceleratorPanels" Rows="1" ColumnSpacing="6">
+                                <UniformGrid.Styles>
+                                    <Style Selector="TextBlock">
+                                        <Setter Property="Margin" Value="0,0,0,4" />
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                    <Style Selector="TextBlock.short, Grid.compact TextBlock.full">
+                                        <Setter Property="IsVisible" Value="False" />
+                                    </Style>
+                                    <Style Selector="Grid.compact TextBlock.short">
+                                        <Setter Property="IsVisible" Value="True" />
+                                    </Style>
+                                    <Style Selector="Grid.tiny TextBlock.history">
+                                        <Setter Property="IsVisible" Value="False" />
+                                    </Style>
+                                </UniformGrid.Styles>
+                                <Grid x:Name="GpuPanel" ColumnDefinitions="132,*"
+                                      SizeChanged="OnAcceleratorSizeChanged" ToolTip.Tip="{Binding [Gpu_Tip], Source={x:Static loc:Localizer.Instance}}">
+                                    <Border Classes="win7group" Margin="0,0,6,0">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Classes="full"
+                                                       Text="{Binding [Gpu_Activity], Source={x:Static loc:Localizer.Instance}}" />
+                                            <TextBlock DockPanel.Dock="Top" Classes="short" Text="GPU" />
+                                            <ctrl:VerticalBarMeterControl ValuePercent="{Binding GpuActivity}"
+                                                                          DisplayText="{Binding GpuMeterText}" />
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Grid.Column="1" Classes="win7group">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Classes="full"
+                                                       Text="{Binding [Gpu_History], Source={x:Static loc:Localizer.Instance}}" />
+                                            <TextBlock DockPanel.Dock="Top" Classes="short history"
+                                                       Text="{Binding [Gpu_Activity], Source={x:Static loc:Localizer.Instance}}" />
+                                            <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding GpuHistory}"
+                                                                           GridOffset="{Binding GridScrollOffset}" />
+                                        </DockPanel>
+                                    </Border>
+                                </Grid>
+                                <Grid x:Name="NpuPanel" ColumnDefinitions="132,*" IsVisible="{Binding HasNpu}"
+                                      SizeChanged="OnAcceleratorSizeChanged" ToolTip.Tip="{Binding NpuDetails}">
+                                    <Border Classes="win7group" Margin="0,0,6,0">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Classes="full"
+                                                       Text="{Binding [Npu_Activity], Source={x:Static loc:Localizer.Instance}}" />
+                                            <TextBlock DockPanel.Dock="Top" Classes="short" Text="NPU" />
+                                            <ctrl:VerticalBarMeterControl ValuePercent="{Binding NpuActivity}"
+                                                                          DisplayText="{Binding NpuMeterText}" />
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Grid.Column="1" Classes="win7group">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Classes="full"
+                                                       Text="{Binding [Npu_History], Source={x:Static loc:Localizer.Instance}}" />
+                                            <TextBlock DockPanel.Dock="Top" Classes="short history"
+                                                       Text="{Binding [Npu_Activity], Source={x:Static loc:Localizer.Instance}}" />
+                                            <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding NpuHistory}"
+                                                                           GridOffset="{Binding GridScrollOffset}" />
+                                        </DockPanel>
+                                    </Border>
+                                </Grid>
+                            </UniformGrid>
+
+                            <!-- Physical memory -->
+                            <Grid x:Name="MemoryPanel" ColumnDefinitions="132,*">
+                                <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Top"
+                                                   Text="{Binding [Perf_MemUsage], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                                   Margin="0,0,0,4" />
+                                        <ctrl:VerticalBarMeterControl ValuePercent="{Binding MemoryUsedPercent}"
+                                                                      DisplayText="{Binding MemoryMeterText}" />
+                                    </DockPanel>
+                                </Border>
+
+                                <Border Grid.Column="1" Classes="win7group">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Top"
+                                                   Text="{Binding [Perf_MemHistory], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
+                                                   Margin="0,0,0,4" />
+                                        <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding MemoryPercentHistory}"
                                                                        ShowPrimary="True"
-                                                                       ShowSecondary="{Binding ShowKernelTimes}"
                                                                        GridOffset="{Binding GridScrollOffset}" />
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
+                        </UniformGrid>
 
-                                        <!-- Multi-core CPU graphs (supports >64 logical CPUs) -->
-                                        <ItemsControl IsVisible="{Binding CpuHistoryPerCore}"
-                                                      ItemsSource="{Binding PerCoreGraphs}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate x:DataType="vm:MainWindowViewModel">
-                                                    <UniformGrid Columns="{Binding CpuGraphColumns}" Rows="{Binding CpuGraphRows}" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:CoreGraphItemViewModel">
-                                                    <ctrl:OscilloscopeGraphControl Margin="1"
-                                                                                   PrimaryValues="{Binding TotalHistory}"
-                                                                                   SecondaryValues="{Binding KernelHistory}"
-                                                                                   ShowPrimary="True"
-                                                                                   ShowSecondary="{Binding ShowKernelTimes}"
-                                                                                   GridOffset="{Binding GridOffset}" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Panel>
-                                </DockPanel>
-                            </Border>
-                        </Grid>
-
-                        <!-- Row 1: Physical Memory Meter & Physical Memory Usage History -->
-                        <Grid Grid.Row="1" ColumnDefinitions="132,*" Margin="0,0,0,6">
-                            <Border Grid.Column="0" Classes="win7group" Margin="0,0,6,0">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top"
-                                               Text="{Binding [Perf_MemUsage], Source={x:Static loc:Localizer.Instance}}" TextWrapping="Wrap"
-                                               Margin="0,0,0,4" />
-                                    <ctrl:VerticalBarMeterControl ValuePercent="{Binding MemoryUsedPercent}"
-                                                                  DisplayText="{Binding MemoryMeterText}" />
-                                </DockPanel>
-                            </Border>
-
-                            <Border Grid.Column="1" Classes="win7group">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top"
-                                               Text="{Binding [Perf_MemHistory], Source={x:Static loc:Localizer.Instance}}"
-                                               Margin="0,0,0,4" />
-                                    <ctrl:OscilloscopeGraphControl PrimaryValues="{Binding MemoryPercentHistory}"
-                                                                   ShowPrimary="True"
-                                                                   GridOffset="{Binding GridScrollOffset}" />
-                                </DockPanel>
-                            </Border>
-                        </Grid>
-
-                        <!-- Row 2: Three Classic Windows 7 Metric GroupBoxes (All 11 Indicators — PDF pp. 27-29) -->
-                        <Grid Grid.Row="2"
+                        <!-- Row 1: Three Classic Windows 7 Metric GroupBoxes (All 11 Indicators — PDF pp. 27-29) -->
+                        <Grid Grid.Row="1"
                               x:Name="PerformanceMetrics" Classes="performanceMetrics"
                               ColumnDefinitions="*,*,*"
                               Margin="0,0,0,6"
@@ -605,8 +679,8 @@
                             </Border>
                         </Grid>
 
-                        <!-- Row 3: Resource Monitor Button -->
-                        <StackPanel Grid.Row="3"
+                        <!-- Row 2: Resource Monitor Button -->
+                        <StackPanel Grid.Row="2"
                                     Orientation="Horizontal"
                                     HorizontalAlignment="Right"
                                     IsVisible="{Binding IsNormalChromeVisible}">

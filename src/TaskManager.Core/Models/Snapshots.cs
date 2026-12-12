@@ -78,7 +78,8 @@ public sealed class ProcessSnapshot : INotifyPropertyChanged
     public string UserName { get; set; } = string.Empty;
     public int SessionId { get; set; }
     public double CpuUsagePercent { get; set; }
-    public int CpuUsageRounded => (int)Math.Clamp(Math.Round(CpuUsagePercent), 0, 99);
+    public int CpuUsageRounded => (int)Math.Clamp(Math.Round(CpuUsagePercent), 0, 100);
+    public double? GpuUsagePercent { get; set; }
     public TimeSpan CpuTime { get; set; }
     public ProcessPriorityLevel BasePriority { get; set; } = ProcessPriorityLevel.Normal;
 
@@ -138,6 +139,7 @@ public sealed class ProcessSnapshot : INotifyPropertyChanged
             !string.Equals(UserName, source.UserName, StringComparison.Ordinal) ||
             SessionId != source.SessionId ||
             Math.Abs(CpuUsagePercent - source.CpuUsagePercent) > 0.001 ||
+            GpuUsagePercent != source.GpuUsagePercent ||
             CpuTime != source.CpuTime ||
             BasePriority != source.BasePriority ||
             WorkingSetBytes != source.WorkingSetBytes ||
@@ -183,6 +185,7 @@ public sealed class ProcessSnapshot : INotifyPropertyChanged
         UserName = source.UserName;
         SessionId = source.SessionId;
         CpuUsagePercent = source.CpuUsagePercent;
+        GpuUsagePercent = source.GpuUsagePercent;
         CpuTime = source.CpuTime;
         BasePriority = source.BasePriority;
         WorkingSetBytes = source.WorkingSetBytes;
@@ -438,6 +441,10 @@ public sealed class MonitoringTickSnapshot
     public required IReadOnlyList<AppWindowInfo> Applications { get; init; }
     public required IReadOnlyList<ProcessSnapshot> Processes { get; init; }
     public required IReadOnlyList<ServiceInfo> Services { get; init; }
+    public double? GpuActivityPercent { get; init; }
+    public IReadOnlyList<double> GpuActivityHistory { get; init; } = [];
+    public NpuTelemetrySnapshot? Npu { get; init; }
+    public IReadOnlyList<double> NpuActivityHistory { get; init; } = [];
     public required SystemPerformanceSnapshot Performance { get; init; }
     public required IReadOnlyList<NetworkAdapterSnapshot> NetworkAdapters { get; init; }
     public required IReadOnlyList<UserSessionInfo> Users { get; init; }

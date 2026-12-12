@@ -9,11 +9,14 @@ namespace TaskManager.Tests;
 public sealed class CoreAndEngineTests
 {
     [Fact]
-    public void ProcessColumns_Has33ColumnsWithNetworkAfterMemory()
+    public void ProcessColumns_UsesAcceleratorsAndRequestedOrder()
     {
-        Assert.Equal(33, ColumnDefinitions.ProcessColumns.Count);
+        Assert.Equal(34, ColumnDefinitions.ProcessColumns.Count);
         var defaults = ColumnDefinitions.ProcessColumns.Where(c => c.DefaultVisible).Select(c => c.Id).ToList();
-        Assert.Equal(8, defaults.Count);
+        Assert.Equal([ProcessColumnId.ImageName, ProcessColumnId.CpuUsage, ProcessColumnId.GpuUsage,
+            ProcessColumnId.PrivateWorkingSet, ProcessColumnId.NetworkSend,
+            ProcessColumnId.NetworkReceive, ProcessColumnId.UserName, ProcessColumnId.CommandLine,
+            ProcessColumnId.Description], defaults);
         Assert.Equal([ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive],
             defaults.Skip(defaults.IndexOf(ProcessColumnId.PrivateWorkingSet) + 1).Take(2));
         Assert.Contains(ProcessColumnId.ImageName, defaults);
@@ -35,7 +38,7 @@ public sealed class CoreAndEngineTests
         };
         settings.Normalize();
         Assert.Equal([ProcessColumnId.ImageName, ProcessColumnId.Description, ProcessColumnId.CpuUsage,
-            ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive, ProcessColumnId.CommandLine], settings.VisibleProcessColumns);
+            ProcessColumnId.GpuUsage, ProcessColumnId.NetworkSend, ProcessColumnId.NetworkReceive, ProcessColumnId.CommandLine], settings.VisibleProcessColumns);
 
         settings.VisibleProcessColumns.Remove(ProcessColumnId.NetworkSend);
         settings.Normalize();
@@ -109,7 +112,7 @@ public sealed class CoreAndEngineTests
         var snap1 = engine.Poll(showAllUsers: true, networkTabAlwaysActive: false, networkShowCumulativeData: false, isNetworkTabCurrentlyOpen: false);
         Assert.Empty(snap1.NetworkAdapters[0].History); // Tab not active yet (PDF p. 30)
 
-        await Task.Delay(80);
+        await Task.Delay(80, TestContext.Current.CancellationToken);
         fake.AdvanceTick();
 
         // Tick 2: open Networking tab -> history begins collecting & deltas populate
@@ -123,7 +126,7 @@ public sealed class CoreAndEngineTests
 
         var idle = snap2.Processes.First(p => p.Pid == 0);
         Assert.True(idle.IsSystemIdle);
-        Assert.InRange(idle.CpuUsagePercent, 0.0, 99.0);
+        Assert.InRange(idle.CpuUsagePercent, 0.0, 100.0);
 
         // Windows 7 Physical Memory paradox equations (PDF pp. 26-27):
         // Standby=1941, Modified=59, Free=55, InUse=1967, Reserved=74 -> Total=4022, Cached=2000, Available=1996
@@ -178,6 +181,7 @@ public sealed class CoreAndEngineTests
 
 internal sealed class FakePlatformMonitorSuite : IPlatformMonitorSuite, IProcessProvider, IPerformanceProvider, IWindowProvider, IServiceProviderBackend, INetworkProvider, IUserSessionProvider
 {
+    public IProcessAcceleratorProvider? Accelerators { get; init; }
     public bool ShowEmptyApplicationsTab { get; init; } = true;
     public bool HasApplicationWindows { get; set; } = true;
     public IReadOnlyList<NetworkAdapterRawSample>? NetworkSamples { get; set; }

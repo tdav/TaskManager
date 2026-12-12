@@ -3,6 +3,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Layout;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TaskManager.Services;
@@ -19,6 +20,221 @@ namespace TaskManager.Tests;
 
 public sealed class MainWindowHeadlessUiTests
 {
+    [AvaloniaFact]
+    public void PerformanceCharts_ShareHeightAfterResizeAndInTinyMode()
+    {
+        foreach (bool hasNpu in new[] { true, false })
+        {
+            var file = Path.Combine(Path.GetTempPath(), $"tm_rows_{Guid.NewGuid():N}.json");
+            using var engine = new MonitoringEngine(new FakePlatformMonitorSuite
+            {
+                Accelerators = new FakeAccelerators { DeviceName = hasNpu ? "Test NPU" : null }
+            });
+            try
+            {
+                var settings = new TaskManagerSettings { LastSelectedTabIndex = 3 };
+                using var vm = new MainWindowViewModel(engine, new SettingsService(file), settings, startTimer: false);
+                var window = new MainWindow { DataContext = vm };
+                window.Show();
+                try
+                {
+                    vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, false), true);
+                    var charts = window.FindControl<UniformGrid>("PerformanceCharts")!;
+                    foreach (var (width, height, tiny) in new[] { (760, 600, false), (520, 400, false),
+                                 (1177, 873, false), (811, 535, true), (320, 240, true), (960, 702, false) })
+                    {
+                        if (tiny != vm.IsTinyFootprintMode) vm.ToggleTinyFootprint();
+                        window.Width = width;
+                        window.Height = height;
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+
+                        var rows = charts.Children.Where(c => c.IsVisible).ToArray();
+                        Assert.Equal(3, rows.Length);
+                        var gpu = window.FindControl<Grid>("GpuPanel")!;
+                        var npu = window.FindControl<Grid>("NpuPanel")!;
+                        Assert.True(gpu.IsVisible);
+                        Assert.Equal("36%", vm.GpuMeterText);
+                        Assert.Equal(gpu.Bounds.Width < 352, gpu.Classes.Contains("compact"));
+                        Assert.Equal(gpu.Bounds.Width < 208, gpu.Classes.Contains("tiny"));
+                        Assert.Equal(hasNpu, npu.IsVisible);
+                        Assert.Equal(rows[1].Bounds.Height, gpu.Bounds.Height);
+                        if (hasNpu)
+                        {
+                            Assert.Equal(gpu.Bounds.Width, npu.Bounds.Width);
+                            Assert.Equal(gpu.Bounds.Height, npu.Bounds.Height);
+                            Assert.Equal(6, npu.Bounds.Left - gpu.Bounds.Right, 1);
+                            Assert.Equal("12.5%", vm.NpuMeterText.Replace(',', '.'));
+                        }
+                        else
+                        {
+                            Assert.Equal(rows[1].Bounds.Width, gpu.Bounds.Width);
+                        }
+                        Assert.True(rows[0].Bounds.Height >= 94);
+                        Assert.All(rows, row => Assert.Equal(rows[0].Bounds.Height, row.Bounds.Height));
+                        Assert.InRange(Math.Abs(rows[^1].Bounds.Bottom - charts.Bounds.Height), 0, 1);
+                    }
+                }
+                finally { window.Close(); }
+            }
+            finally { File.Delete(file); }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Layout_MissingNpuAndMonitor_HandlesDefaultsAndCompactMode()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"tm_layout_{Guid.NewGuid():N}.json");
+        var service = new SettingsService(file);
+        using var engine = new MonitoringEngine(new FakePlatformMonitorSuite());
+        var settings = service.Load();
+        settings.LastSelectedTabIndex = 1;
+        settings.WindowX = -50000;
+        settings.WindowY = -50000;
+        settings.VisibleProcessColumns.Reverse();
+        try
+        {
+            using var vm = new MainWindowViewModel(engine, service, settings, startTimer: false);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var grid = window.FindControl<DataGrid>("ProcessesGrid")!;
+            Assert.DoesNotContain(grid.Columns, c => c.Tag is ProcessColumnId.NpuUsage);
+            Assert.False(window.FindControl<Grid>("NpuPanel")!.IsVisible);
+            Assert.NotNull(window.Screens.ScreenFromPoint(window.Position));
+            var dialog = vm.OpenSelectColumnsAsync();
+            Dispatcher.UIThread.RunJobs();
+            var selector = Assert.Single(window.OwnedWindows);
+            var boxes = selector.GetVisualDescendants().OfType<CheckBox>().ToList();
+            Assert.DoesNotContain(boxes, b => b.Content?.ToString() == "NPU");
+            Assert.Contains(boxes, b => b.Content?.ToString() == "GPU");
+            var buttons = selector.GetVisualDescendants().OfType<Button>().ToList();
+            buttons.Single(b => b.Content?.ToString() == "По умолчанию")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            buttons.Single(b => b.IsDefault).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await dialog;
+            Assert.Equal(TaskManagerSettings.CreateDefaultProcessColumns(),
+                grid.Columns.Select(c => (ProcessColumnId)c.Tag!));
+            vm.ToggleTinyFootprint();
+            window.Close();
+            var reloaded = service.Load();
+            Assert.True(reloaded.TinyFootprint);
+            using var vm2 = new MainWindowViewModel(engine, service, reloaded, startTimer: false);
+            var restored = new MainWindow { DataContext = vm2 };
+            restored.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Avalonia.Controls.WindowDecorations.BorderOnly, restored.WindowDecorations);
+            restored.Close();
+        }
+        finally { File.Delete(file); }
+    }
+
+    [AvaloniaFact]
+    public async Task NpuMonitoring_RequiresExplicitOptIn_AndSurvivesUnavailableCounters()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"tm_npu_{Guid.NewGuid():N}.json");
+        var service = new SettingsService(file);
+        var npu = new FakeAccelerators { Activity = null };
+        using var engine = new MonitoringEngine(new FakePlatformMonitorSuite { Accelerators = npu });
+        try
+        {
+            using var vm = new MainWindowViewModel(engine, service, service.Load(), startTimer: false);
+            bool approve = false;
+            vm.RequestConfirmationAsync += (_, _) => Task.FromResult(approve);
+            await vm.ToggleNpuMonitoringCommand.ExecuteAsync(null);
+            Assert.False(npu.Configured);
+            Assert.False(vm.ExtendedNpuMonitoring);
+            approve = true;
+            await vm.ToggleNpuMonitoringCommand.ExecuteAsync(null);
+            Assert.True(npu.Configured);
+            Assert.True(service.Load().ExtendedNpuMonitoring);
+            Assert.Equal("—", vm.NpuMeterText);
+            npu.Activity = 0;
+            await vm.ToggleNpuMonitoringCommand.ExecuteAsync(null);
+            Assert.False(npu.Configured);
+            Assert.False(service.Load().ExtendedNpuMonitoring);
+            Assert.Equal("0%", vm.NpuMeterText);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [AvaloniaFact]
+    public async Task Layout_RestoresAcrossRestartAndLanguageChange()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"tm_layout_{Guid.NewGuid():N}.json");
+        var service = new SettingsService(file);
+        using var engine = new MonitoringEngine(new FakePlatformMonitorSuite { Accelerators = new FakeAccelerators() });
+        try
+        {
+            using (var vm = new MainWindowViewModel(engine, service, service.Load(), startTimer: false))
+            {
+                var window = new MainWindow { DataContext = vm };
+                window.Show();
+                vm.SelectedTabIndex = 1;
+                vm.ApplySnapshotOnUiThread(engine.Poll(true, false, false, false), true);
+                Dispatcher.UIThread.RunJobs();
+                var grid = window.FindControl<DataGrid>("ProcessesGrid")!;
+                Assert.DoesNotContain(grid.Columns, c => c.Tag is ProcessColumnId.NpuUsage);
+                Assert.Equal(["CPU", "GPU"], grid.Columns.Skip(1).Take(2).Select(c => c.Header?.ToString()));
+                Assert.True(window.FindControl<Grid>("NpuPanel")!.IsVisible);
+                Assert.Contains("Test NPU", vm.NpuDetails);
+                Assert.Contains("1100 МГц", vm.NpuDetails);
+                Assert.EndsWith("%", vm.NpuMeterText);
+                var gpu = grid.Columns[2];
+                gpu.Width = new DataGridLength(119);
+                gpu.Sort(System.ComponentModel.ListSortDirection.Descending);
+                Dispatcher.UIThread.RunJobs();
+                vm.SetLanguage("en");
+                Dispatcher.UIThread.RunJobs();
+                Assert.Contains("1100 MHz", vm.NpuDetails);
+                Assert.Equal(119, grid.Columns[2].Width.Value);
+                grid.Columns[2].DisplayIndex = 1;
+                window.FindControl<DataGrid>("ServicesGrid")!.Columns[3].DisplayIndex = 0;
+                window.FindControl<DataGrid>("NetworkingGrid")!.Columns[1].Width = new DataGridLength(212);
+                window.FindControl<DataGrid>("ApplicationsGrid")!.Columns[1].Width = new DataGridLength(168);
+                window.Width = 840;
+                window.Height = 472;
+                window.Position = new Avalonia.PixelPoint(53, 36);
+                await vm.OpenResourceMonitorAsync();
+                var monitor = Assert.Single(window.OwnedWindows.OfType<ResourceMonitorWindow>());
+                monitor.Width = 771;
+                monitor.GetVisualDescendants().OfType<DataGrid>().Single().Columns[1].DisplayIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                window.Close();
+            }
+            var saved = service.Load();
+            Assert.True(saved.ResourceMonitorOpen);
+            Assert.Equal("GpuUsage", saved.ProcessesTable.SortColumn);
+            Assert.True(saved.ProcessesTable.Descending);
+            using var second = new MainWindowViewModel(engine, service, saved, startTimer: false);
+            var restored = new MainWindow { DataContext = second };
+            restored.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                Assert.Equal(1, second.SelectedTabIndex);
+                Assert.Equal(840, restored.Width);
+                Assert.Equal(472, restored.Height);
+                Assert.Equal(new Avalonia.PixelPoint(53, 36), restored.Position);
+                var grid = restored.FindControl<DataGrid>("ProcessesGrid")!;
+                Assert.Equal(ProcessColumnId.GpuUsage, grid.Columns[1].Tag);
+                Assert.Equal(119, grid.Columns[1].Width.Value);
+                Assert.Equal(System.ComponentModel.ListSortDirection.Descending,
+                    Assert.Single(grid.CollectionView!.SortDescriptions).Direction);
+                Assert.Equal(0, restored.FindControl<DataGrid>("ServicesGrid")!.Columns[3].DisplayIndex);
+                Assert.Equal(212, restored.FindControl<DataGrid>("NetworkingGrid")!.Columns[1].Width.Value);
+                Assert.Equal(168, restored.FindControl<DataGrid>("ApplicationsGrid")!.Columns[1].Width.Value);
+                var monitor = Assert.Single(restored.OwnedWindows.OfType<ResourceMonitorWindow>());
+                Assert.Equal(771, monitor.Width);
+                Assert.Equal(0, monitor.GetVisualDescendants().OfType<DataGrid>().Single().Columns[1].DisplayIndex);
+                monitor.Close();
+                Assert.False(saved.ResourceMonitorOpen);
+            }
+            finally { restored.Close(); }
+        }
+        finally { File.Delete(file); }
+    }
+
     [AvaloniaFact]
     public void ApplicationsTab_HidesWhenEmptyOnMacAndRestoresWhenWindowsAppear()
     {
@@ -184,7 +400,7 @@ public sealed class MainWindowHeadlessUiTests
     }
 
     [AvaloniaFact]
-    public void MainWindow_ContextMenus_33And26Columns_CtrlFreeze_TinyFootprint_AndAppIcon()
+    public void MainWindow_ContextMenus_DynamicColumns_CtrlFreeze_TinyFootprint_AndAppIcon()
     {
         string tempCfg = Path.Combine(Path.GetTempPath(), $"tm_ui_{Guid.NewGuid():N}.json");
         try
@@ -215,16 +431,16 @@ public sealed class MainWindowHeadlessUiTests
                 Assert.False(winMenu.IsVisible);
             }
 
-            // 2. Enable all 33 Process columns & all 26 Networking columns dynamically
+            // 2. Enable all available Process columns & all 26 Networking columns dynamically
             var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
-            Assert.Equal(8, procGrid.Columns.Count);
+            Assert.Equal(9, procGrid.Columns.Count);
             Assert.Equal(14, procGrid.FontSize);
             Assert.True(procGrid.RowHeight >= 24);
             Assert.True(procGrid.ColumnHeaderHeight >= 27);
             Assert.Contains(procGrid.Columns, c => c.Tag is ProcessColumnId id && id == ProcessColumnId.CommandLine);
             settings.VisibleProcessColumns = CoreColumns.ProcessColumns.Select(c => c.Id).ToList();
             window.RebuildProcessColumns();
-            Assert.Equal(33, procGrid.Columns.Count);
+            Assert.Equal(34, procGrid.Columns.Count);
 
             var netGrid = window.FindControl<DataGrid>("NetworkingGrid")!;
             Assert.Equal(4, netGrid.Columns.Count);
@@ -296,7 +512,7 @@ public sealed class MainWindowHeadlessUiTests
         try
         {
             var platform = PlatformMonitorFactory.CreateForCurrentOs();
-            var engine = new MonitoringEngine(platform);
+            using var engine = new MonitoringEngine(platform);
             var settingsSvc = new SettingsService(tempCfg);
             var settings = settingsSvc.Load();
             settings.ShowAllUsersProcesses = true;
@@ -306,17 +522,6 @@ public sealed class MainWindowHeadlessUiTests
             settings.NetworkTabAlwaysActive = true;
             settings.NetworkShowBytesSent = true;
             settings.NetworkShowBytesReceived = true;
-            // Enable extra high-signal diagnostic columns on Processes tab for rich preview (including CommandLine!)
-            settings.VisibleProcessColumns =
-            [
-                ProcessColumnId.ImageName,
-                ProcessColumnId.Pid,
-                ProcessColumnId.UserName,
-                ProcessColumnId.CpuUsage,
-                ProcessColumnId.PrivateWorkingSet,
-                ProcessColumnId.CommandLine,
-                ProcessColumnId.Description
-            ];
 
             using var vm = new MainWindowViewModel(engine, settingsSvc, settings, startTimer: false);
             var window = new MainWindow
@@ -347,8 +552,57 @@ public sealed class MainWindowHeadlessUiTests
                 if (!string.IsNullOrWhiteSpace(outDir))
                 {
                     Directory.CreateDirectory(outDir);
-                    bmp!.Save(Path.Combine(outDir, $"{tabSlugs[t]}.png"));
+                    bmp!.Save(Path.Combine(outDir, $"{tabSlugs[t]}.png"), PngBitmapEncoderOptions.Default);
                 }
+            }
+
+            if (!string.IsNullOrWhiteSpace(outDir))
+            {
+                vm.SelectedTabIndex = 1;
+                if (platform.Npu?.DeviceName != null)
+                {
+                    Assert.True(vm.HasNpu);
+                    Assert.NotEmpty(vm.NpuHistory);
+                    if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("TASKMGR_REQUIRE_ANE") == "1")
+                        Assert.Contains(vm.NpuHistory, double.IsFinite);
+                }
+                var metrics = window.FindControl<DataGrid>("ProcessesGrid")!;
+                Assert.Equal(6, vm.GpuHistory.Count);
+                if (Environment.GetEnvironmentVariable("TASKMGR_REQUIRE_GPU") == "1")
+                    Assert.Contains(vm.GpuHistory, double.IsFinite);
+                var live = platform.Accelerators?.Sample(platform.Processes.GetProcesses(true)).Counters;
+                if (live is { Count: > 0 } && live.Any(c => !c.IsNpu))
+                    Assert.Contains(vm.FilteredProcesses, p => p.GpuUsagePercent.HasValue);
+                metrics.Columns.Single(c => c.Tag is ProcessColumnId.GpuUsage)
+                    .Sort(System.ComponentModel.ListSortDirection.Descending);
+                Dispatcher.UIThread.RunJobs();
+                using var sorted = window.CaptureRenderedFrame();
+                sorted!.Save(Path.Combine(outDir, "gpu.png"), PngBitmapEncoderOptions.Default);
+                window.Width = 520;
+                window.Height = 400;
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    vm.SetTheme(theme);
+                    window.FindControl<CheckBox>("ShowProcessTreeCheckBox")!.Focus();
+                    Dispatcher.UIThread.RunJobs();
+                    using var compact = window.CaptureRenderedFrame();
+                    compact!.Save(Path.Combine(outDir, $"compact-{theme}.png"), PngBitmapEncoderOptions.Default);
+                    vm.SelectedTabIndex = 3;
+                    Dispatcher.UIThread.RunJobs();
+                    using var perf = window.CaptureRenderedFrame();
+                    perf!.Save(Path.Combine(outDir, $"performance-{theme}.png"), PngBitmapEncoderOptions.Default);
+                    vm.SelectedTabIndex = 1;
+                }
+                window.Width = 1060;
+                window.Height = 660;
+                vm.SetTheme("light");
+                var dialog = vm.OpenSelectColumnsAsync();
+                Dispatcher.UIThread.RunJobs();
+                var selector = Assert.Single(window.OwnedWindows);
+                using var frame = selector.CaptureRenderedFrame();
+                frame!.Save(Path.Combine(outDir, "columns.png"), PngBitmapEncoderOptions.Default);
+                selector.Close();
+                await dialog;
             }
 
             // Capture Tiny Footprint Mode on Performance tab
@@ -358,7 +612,7 @@ public sealed class MainWindowHeadlessUiTests
             var tinyBmp = window.CaptureRenderedFrame();
             Assert.NotNull(tinyBmp);
             if (!string.IsNullOrWhiteSpace(outDir))
-                tinyBmp!.Save(Path.Combine(outDir, "07_tiny_footprint.png"));
+                tinyBmp!.Save(Path.Combine(outDir, "07_tiny_footprint.png"), PngBitmapEncoderOptions.Default);
             vm.ToggleTinyFootprint();
 
             // Capture Resource Monitor Window (5-segment Physical Memory + Disk I/O)
@@ -368,7 +622,7 @@ public sealed class MainWindowHeadlessUiTests
             var resBmp = resMon.CaptureRenderedFrame();
             Assert.NotNull(resBmp);
             if (!string.IsNullOrWhiteSpace(outDir))
-                resBmp!.Save(Path.Combine(outDir, "08_resource_monitor.png"));
+                resBmp!.Save(Path.Combine(outDir, "08_resource_monitor.png"), PngBitmapEncoderOptions.Default);
 
             // Capture Dark Mode screenshots for Processes, Performance, and Resource Monitor
             vm.SetTheme("dark");
@@ -378,19 +632,19 @@ public sealed class MainWindowHeadlessUiTests
             var darkProcBmp = window.CaptureRenderedFrame();
             Assert.NotNull(darkProcBmp);
             if (!string.IsNullOrWhiteSpace(outDir))
-                darkProcBmp!.Save(Path.Combine(outDir, "09_dark_processes.png"));
+                darkProcBmp!.Save(Path.Combine(outDir, "09_dark_processes.png"), PngBitmapEncoderOptions.Default);
 
             vm.SelectedTabIndex = 3;
             Dispatcher.UIThread.RunJobs();
             var darkPerfBmp = window.CaptureRenderedFrame();
             Assert.NotNull(darkPerfBmp);
             if (!string.IsNullOrWhiteSpace(outDir))
-                darkPerfBmp!.Save(Path.Combine(outDir, "10_dark_performance.png"));
+                darkPerfBmp!.Save(Path.Combine(outDir, "10_dark_performance.png"), PngBitmapEncoderOptions.Default);
 
             var darkResBmp = resMon.CaptureRenderedFrame();
             Assert.NotNull(darkResBmp);
             if (!string.IsNullOrWhiteSpace(outDir))
-                darkResBmp!.Save(Path.Combine(outDir, "11_dark_resource_monitor.png"));
+                darkResBmp!.Save(Path.Combine(outDir, "11_dark_resource_monitor.png"), PngBitmapEncoderOptions.Default);
 
             vm.SetTheme("light");
 
@@ -646,7 +900,8 @@ public sealed class MainWindowHeadlessUiTests
 
             // Narrow the "Имя пользователя" column and verify no large invisible right-side dead zone steals width
             var procGrid = window.FindControl<DataGrid>("ProcessesGrid")!;
-            var userCol = procGrid.Columns[1];
+            var userCol = procGrid.Columns.Single(c => c.Tag is ProcessColumnId.UserName);
+            procGrid.ScrollIntoView(vm.FilteredProcesses.First(), userCol);
             userCol.Width = new DataGridLength(110);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();

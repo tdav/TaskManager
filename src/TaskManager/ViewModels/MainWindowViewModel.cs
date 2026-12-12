@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly SettingsService _settingsService;
     private readonly TaskManagerSettings _settings;
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private int _isPolling;
     private bool _disposed;
 
@@ -27,13 +28,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public TaskManagerSettings Settings => _settings;
 
     // Events for View interactions (dialogs, notifications, DataGrid column rebuilds, minimize on use, tray updates)
+    public event Action? LayoutReset;
     public event Action? ProcessColumnsChanged;
     public event Action? NetworkColumnsChanged;
     public event Action? UserColumnsChanged;
     public event Action? BeforeTablesSync;
     public event Action? AfterTablesSync;
     public event Action? ServiceSortKeysChanged;
-    public event Action? ProcessNetworkSortKeysChanged;
+    public event Action? ProcessMetricSortKeysChanged;
     public event Action<MonitoringTickSnapshot>? TickUpdated;
     public event Action? RequestMinimizeWindow;
     public event Action? RequestExitApplication;
@@ -228,6 +230,55 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int? _highlightedServicePid;
 
     // Tab 4: Performance
+    private bool _resetAcceleratorBaseline;
+    public bool HasNpu => Platform.Npu?.DeviceName is not null;
+    public bool CanConfigureNpu => HasNpu && Platform.Npu is IExtendedNpuMonitoring;
+    public bool ExtendedNpuMonitoring => _settings.ExtendedNpuMonitoring;
+
+    [ObservableProperty] private double _gpuActivity;
+    [ObservableProperty] private string _gpuMeterText = "—";
+    [ObservableProperty] private IReadOnlyList<double> _gpuHistory = [];
+
+    [ObservableProperty] private double _npuActivity;
+    [ObservableProperty] private string _npuMeterText = "—";
+    [ObservableProperty] private string _npuDetails = string.Empty;
+    [ObservableProperty] private IReadOnlyList<double> _npuHistory = [];
+
+    private void UpdateNpu(NpuTelemetrySnapshot? sample)
+    {
+        if (!HasNpu) return;
+        NpuActivity = sample?.ActivityPercent ?? 0;
+        NpuMeterText = sample?.ActivityPercent is double value ? $"{value:0.#}%" : "—";
+        var details = new List<string> { Platform.Npu!.DeviceName! };
+        if (sample?.ActivityPercent is null) details.Add(Loc["Npu_Unavailable"]);
+        if (sample?.PowerWatts is double watts) details.Add($"{watts:0.###} {Loc["Npu_Watts"]}");
+        if (sample?.FrequencyMHz is double mhz) details.Add($"{mhz:0} {Loc["Npu_MHz"]}");
+        if (ExtendedNpuMonitoring && sample?.PowerWatts == null && sample?.FrequencyMHz == null)
+            details.Add(Loc["Npu_Pending"]);
+        NpuDetails = string.Join("  ·  ", details) + "\n" + Loc["Npu_Tip"];
+    }
+
+    [RelayCommand]
+    private async Task ToggleNpuMonitoringAsync()
+    {
+        if (Platform.Npu is not IExtendedNpuMonitoring monitoring) return;
+        // Restore the current check mark while confirmation is pending.
+        OnPropertyChanged(nameof(ExtendedNpuMonitoring));
+        bool enable = !ExtendedNpuMonitoring;
+        if (enable && (RequestConfirmationAsync == null ||
+            !await RequestConfirmationAsync(Loc["Npu_Extended"], Loc["Npu_Confirm"]))) return;
+        if (!monitoring.Configure(enable))
+        {
+            if (RequestMessageDialogAsync != null)
+                await RequestMessageDialogAsync(Loc["Npu_Extended"], Loc["Npu_Error"]);
+            return;
+        }
+        _settings.ExtendedNpuMonitoring = enable;
+        OnPropertyChanged(nameof(ExtendedNpuMonitoring));
+        SaveSettings();
+        await RefreshSnapshotAsync(true);
+    }
+
     [ObservableProperty]
     private double _cpuUsagePercent;
 
@@ -309,6 +360,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         Loc.Language = _settings.Language;
         _hasApplicationsTab = Platform.Windows.ShowEmptyApplicationsTab;
+        _saveTimer.Tick += (_, _) => SaveSettings();
+        _isTinyFootprintMode = _settings.TinyFootprint;
+        UpdateNpu(null);
         _selectedTabIndex = Math.Clamp(_settings.LastSelectedTabIndex, 0, 4);
         if (!_hasApplicationsTab && _selectedTabIndex == 0)
             _selectedTabIndex = 1;
@@ -343,6 +397,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnSelectedTabIndexChanged(int value)
     {
         _settings.LastSelectedTabIndex = value;
+        ScheduleSave();
         if (value == 4)
             _engine.ActivateNetworkTab();
     }
@@ -368,6 +423,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnCurrentUpdateSpeedChanged(UpdateSpeed value)
     {
+        if (_settings.UpdateSpeed == UpdateSpeed.Paused) _resetAcceleratorBaseline = true;
         _settings.UpdateSpeed = value;
         ConfigureTimer();
     }
@@ -488,7 +544,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             bool netCum = NetworkShowCumulativeData;
             bool netOpen = IsNetworkingTab;
 
-            var snap = await Task.Run(() => _engine.Poll(allUsers, netAlways, netCum, netOpen));
+            bool resetAccelerators = _resetAcceleratorBaseline;
+            _resetAcceleratorBaseline = false;
+            bool extended = ExtendedNpuMonitoring;
+            var snap = await Task.Run(() => _engine.Poll(allUsers, netAlways, netCum, netOpen, extended, resetAccelerators));
             if (_disposed) return;
 
             if (Dispatcher.UIThread.CheckAccess())
@@ -516,6 +575,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CpuUsagePercent = perf.TotalCpuPercent;
         KernelUsagePercent = perf.KernelCpuPercent;
         CpuMeterText = $"{(int)Math.Round(perf.TotalCpuPercent)}%";
+        GpuActivity = snap.GpuActivityPercent ?? 0;
+        GpuMeterText = snap.GpuActivityPercent is double gpu ? $"{gpu:0.#}%" : "—";
+        GpuHistory = snap.GpuActivityHistory;
+        UpdateNpu(snap.Npu);
+        NpuHistory = snap.NpuActivityHistory;
         CpuTotalHistory = snap.CpuTotalHistory;
         CpuKernelHistory = snap.CpuKernelHistory;
 
@@ -900,14 +964,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 this.filteredProcessRows.RemoveAt(i);
         }
 
-        bool networkRatesChanged = false;
+        bool metricsChanged = false;
         for (int targetIdx = 0; targetIdx < orderedItems.Count; targetIdx++)
         {
             var entry = orderedItems[targetIdx];
             var fresh = entry.Item;
             if (this.processRowsByPid.TryGetValue(fresh.Pid, out var existing))
             {
-                networkRatesChanged |= existing.NetworkSendBytesPerSecond != fresh.NetworkSendBytesPerSecond
+                metricsChanged |= existing.GpuUsagePercent != fresh.GpuUsagePercent
+                    || existing.CpuUsagePercent != fresh.CpuUsagePercent
+                    || existing.NetworkSendBytesPerSecond != fresh.NetworkSendBytesPerSecond
                     || existing.NetworkReceiveBytesPerSecond != fresh.NetworkReceiveBytesPerSecond;
                 string previousTreePrefix = fresh.TreePrefix;
                 fresh.TreePrefix = entry.Prefix;
@@ -932,8 +998,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (networkRatesChanged)
-            ProcessNetworkSortKeysChanged?.Invoke();
+        if (metricsChanged)
+            ProcessMetricSortKeysChanged?.Invoke();
 
         if (prevPid.HasValue)
         {
@@ -1133,6 +1199,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : AppLanguage.Russian;
         Loc.Language = newLang;
         _settings.Language = newLang;
+        UpdateNpu(LatestSnapshot?.Npu);
         UpdateWindowTitle();
         UpdateStatusBarStrings();
         foreach (var appRow in Applications)
@@ -1173,6 +1240,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void ResetFactorySettings()
     {
+        if (ExtendedNpuMonitoring && Platform.Npu is IExtendedNpuMonitoring monitoring)
+        {
+            if (!monitoring.Configure(false)) NotificationBanner = Loc["Npu_Error"];
+            _settings.ExtendedNpuMonitoring = false;
+            OnPropertyChanged(nameof(ExtendedNpuMonitoring));
+        }
         var fresh = _settingsService.ResetToFactoryDefaults();
         Loc.Language = fresh.Language;
         AlwaysOnTop = fresh.AlwaysOnTop;
@@ -1192,7 +1265,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _settings.VisibleProcessColumns = fresh.VisibleProcessColumns;
         _settings.VisibleNetworkColumns = fresh.VisibleNetworkColumns;
         _settings.VisibleUserColumns = fresh.VisibleUserColumns;
+        _settings.WindowWidth = fresh.WindowWidth;
+        _settings.WindowHeight = fresh.WindowHeight;
+        _settings.WindowX = _settings.WindowY = null;
+        _settings.Maximized = _settings.ResourceMonitorOpen = false;
+        _settings.ResourceMonitor = fresh.ResourceMonitor;
+        _settings.ApplicationsTable = fresh.ApplicationsTable;
+        _settings.ProcessesTable = fresh.ProcessesTable;
+        _settings.ServicesTable = fresh.ServicesTable;
+        _settings.NetworkTable = fresh.NetworkTable;
+        _settings.ResourceTable = fresh.ResourceTable;
+        SelectedTabIndex = HasApplicationsTab ? 0 : 1;
         IsTinyFootprintMode = false;
+        LayoutReset?.Invoke();
         ProcessColumnsChanged?.Invoke();
         NetworkColumnsChanged?.Invoke();
         UserColumnsChanged?.Invoke();
@@ -1545,7 +1630,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await RequestHelpOrAboutDialogAsync(true);
     }
 
-    public void SaveSettings() => _settingsService.Save(_settings);
+    public void ScheduleSave()
+    {
+        if (_disposed) return;
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    public void SaveSettings()
+    {
+        _saveTimer.Stop();
+        _settingsService.Save(_settings);
+    }
 
     public void Dispose()
     {

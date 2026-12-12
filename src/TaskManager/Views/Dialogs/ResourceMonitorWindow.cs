@@ -50,6 +50,15 @@ public sealed class ResourceMonitorWindow : Window
         };
         _ioGrid.Classes.Add("win7grid");
         BuildIoColumns(ru);
+        LayoutPersistence.RestoreWindow(this, vm.Settings.ResourceMonitor);
+        LayoutPersistence.TrackWindow(this, () => vm.Settings.ResourceMonitor, vm.ScheduleSave);
+        LayoutPersistence.TrackGrid(_ioGrid, SaveLayout);
+        Opened += (_, _) =>
+        {
+            LayoutPersistence.RestoreGrid(_ioGrid, vm.Settings.ResourceTable);
+            vm.Settings.ResourceMonitorOpen = true;
+            vm.ScheduleSave();
+        };
 
         this.scrollStabilizer = new DataGridScrollStabilizer(active =>
         {
@@ -138,6 +147,22 @@ public sealed class ResourceMonitorWindow : Window
             OnTickUpdated(_vm.LatestSnapshot);
     }
 
+    internal void SaveLayout()
+    {
+        LayoutPersistence.CaptureGrid(_ioGrid, _vm.Settings.ResourceTable, true);
+        _vm.ScheduleSave();
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel) return;
+        SaveLayout();
+        if (e.CloseReason == WindowCloseReason.WindowClosing)
+            _vm.Settings.ResourceMonitorOpen = false;
+        _vm.SaveSettings();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         this.scrollStabilizer.Dispose();
@@ -219,6 +244,9 @@ public sealed class ResourceMonitorWindow : Window
                 }
             }
 
+            if (_ioGrid.CollectionView is { SortDescriptions.Count: > 0 } view)
+                view.Refresh();
+
             if (prevPid.HasValue && this.ioRowsByPid.TryGetValue(prevPid.Value, out var restored))
             {
                 if (!ReferenceEquals(_ioGrid.SelectedItem, restored))
@@ -240,6 +268,17 @@ public sealed class ResourceMonitorWindow : Window
         _ioGrid.Columns.Add(MakeCol(loc["PCol_24"], 160, true, p => CoreColumns.FormatBytesCount(p.IoReadBytes, loc)));
         _ioGrid.Columns.Add(MakeCol(loc["PCol_25"], 160, true, p => CoreColumns.FormatBytesCount(p.IoWriteBytes, loc)));
         _ioGrid.Columns.Add(MakeCol(loc["Tab_Services"], 160, false, p => p.HostedServicesSummary));
+        (string Id, Func<ProcessSnapshot, IComparable> Key)[] keys =
+        [
+            ("Image", p => p.DisplayImageName), ("Pid", p => p.Pid), ("Rate", p => p.IoDiskBytesPerSec),
+            ("Read", p => p.IoReadBytes), ("Write", p => p.IoWriteBytes), ("Services", p => p.HostedServicesSummary)
+        ];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var (id, key) = keys[i];
+            _ioGrid.Columns[i].Tag = id;
+            _ioGrid.Columns[i].CustomSortComparer = Comparer<ProcessSnapshot>.Create((a, b) => key(a).CompareTo(key(b)));
+        }
     }
 
     private static DataGridTemplateColumn MakeCol(string header, double width, bool rightAlign, Func<ProcessSnapshot, string> fmt)

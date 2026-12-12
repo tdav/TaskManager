@@ -23,6 +23,8 @@ public partial class MainWindow : Window
 {
     private MainWindowViewModel? _subscribedVm;
     private ResourceMonitorWindow? _openResMon;
+    private bool _resetting;
+    private readonly Dictionary<DataGridColumn, DataGridLength> _initialWidths = [];
     private readonly DataGridScrollStabilizer tableScrollStabilizer;
 
     public MainWindow()
@@ -40,10 +42,11 @@ public partial class MainWindow : Window
 
         if (_subscribedVm is not null)
         {
+            _subscribedVm.LayoutReset -= ResetLayout;
             _subscribedVm.ProcessColumnsChanged -= RebuildProcessColumns;
             _subscribedVm.NetworkColumnsChanged -= RebuildNetworkColumns;
             _subscribedVm.ServiceSortKeysChanged -= RefreshServiceSort;
-            _subscribedVm.ProcessNetworkSortKeysChanged -= RefreshProcessNetworkSort;
+            _subscribedVm.ProcessMetricSortKeysChanged -= RefreshProcessMetricSort;
             _subscribedVm.BeforeTablesSync -= this.tableScrollStabilizer.CaptureOffsets;
             _subscribedVm.AfterTablesSync -= this.tableScrollStabilizer.RestoreOffsets;
             _subscribedVm.RequestMinimizeWindow -= MinimizeWindow;
@@ -63,14 +66,14 @@ public partial class MainWindow : Window
         _subscribedVm = ViewModel;
         if (_subscribedVm is not null)
         {
-            double savedHeight = _subscribedVm.Settings.WindowHeight;
-            Width = _subscribedVm.Settings.WindowWidth;
-            Height = savedHeight;
+            LayoutPersistence.RestoreWindow(this, _subscribedVm.Settings);
+            ApplyTinyFootprintChrome(_subscribedVm.IsTinyFootprintMode);
+            _subscribedVm.LayoutReset += ResetLayout;
 
             _subscribedVm.ProcessColumnsChanged += RebuildProcessColumns;
             _subscribedVm.NetworkColumnsChanged += RebuildNetworkColumns;
             _subscribedVm.ServiceSortKeysChanged += RefreshServiceSort;
-            _subscribedVm.ProcessNetworkSortKeysChanged += RefreshProcessNetworkSort;
+            _subscribedVm.ProcessMetricSortKeysChanged += RefreshProcessMetricSort;
             _subscribedVm.BeforeTablesSync += this.tableScrollStabilizer.CaptureOffsets;
             _subscribedVm.AfterTablesSync += this.tableScrollStabilizer.RestoreOffsets;
             _subscribedVm.RequestMinimizeWindow += MinimizeWindow;
@@ -86,8 +89,11 @@ public partial class MainWindow : Window
             _subscribedVm.RequestHelpOrAboutDialogAsync += HandleHelpOrAboutAsync;
             _subscribedVm.PropertyChanged += OnVmPropertyChanged;
 
+            _resetting = true;
             RebuildProcessColumns();
             RebuildNetworkColumns();
+            _resetting = false;
+            if (IsVisible) RestoreTables();
         }
     }
 
@@ -136,11 +142,28 @@ public partial class MainWindow : Window
         CtxPrioBelowNormal.Click += async (_, _) => { if (ViewModel is not null) await ViewModel.SetProcessPriorityAsync(ProcessPriorityLevel.BelowNormal); };
         CtxPrioLow.Click += async (_, _) => { if (ViewModel is not null) await ViewModel.SetProcessPriorityAsync(ProcessPriorityLevel.Low); };
 
-        // Sync user drag-reordering of columns back to persistent settings (PDF p. 13)
-        ProcessesGrid.ColumnReordered += (_, _) => SyncColumnOrder(ProcessesGrid, ViewModel?.Settings.VisibleProcessColumns);
-        NetworkingGrid.ColumnReordered += (_, _) => SyncColumnOrder(NetworkingGrid, ViewModel?.Settings.VisibleNetworkColumns);
-
         ConfigureServiceSorting();
+        string[] serviceIds = ["Name", "Pid", "Description", "Status", "Group"];
+        for (int i = 0; i < serviceIds.Length; i++)
+            ServicesGrid.Columns[i].Tag = serviceIds[i];
+        ApplicationsGrid.Columns[0].Tag = "Task";
+        ApplicationsGrid.Columns[1].Tag = "Status";
+        ApplicationsGrid.Columns[0].CustomSortComparer = new TypedRowComparer<ApplicationRowViewModel>(a => a.TaskTitle);
+        ApplicationsGrid.Columns[1].CustomSortComparer = new TypedRowComparer<ApplicationRowViewModel>(a => a.StatusText);
+        foreach (var col in ApplicationsGrid.Columns.Concat(ServicesGrid.Columns))
+            _initialWidths[col] = col.Width;
+
+        LayoutPersistence.TrackWindow(this, () => ViewModel?.Settings, () => ViewModel?.ScheduleSave());
+        foreach (var grid in new[] { ApplicationsGrid, ServicesGrid, ProcessesGrid, NetworkingGrid })
+            LayoutPersistence.TrackGrid(grid, CaptureTables);
+
+        Opened += (_, _) =>
+        {
+            RestoreTables();
+            if (ViewModel?.Settings.ResourceMonitorOpen == true)
+                _ = HandleResourceMonitorAsync();
+        };
+
         PerformanceRootGrid.SizeChanged += (_, e) =>
         {
             PerformanceMetrics.Classes.Set("compact", e.NewSize.Height < 445);
@@ -161,11 +184,22 @@ public partial class MainWindow : Window
         AddHandler(PointerPressedEvent, OnWindowPointerPressedForDrag, RoutingStrategies.Tunnel);
     }
 
+    private void OnAcceleratorSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (sender is not Grid panel) return;
+        bool compact = e.NewSize.Width < 352;
+        panel.ColumnDefinitions[0].Width = new GridLength(compact ? 72 : 132);
+        panel.Classes.Set("compact", compact);
+        panel.Classes.Set("tiny", e.NewSize.Width < 208);
+    }
+
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainWindowViewModel.IsTinyFootprintMode) && ViewModel is not null)
         {
             ApplyTinyFootprintChrome(ViewModel.IsTinyFootprintMode);
+            ViewModel.Settings.TinyFootprint = ViewModel.IsTinyFootprintMode;
+            ViewModel.ScheduleSave();
         }
     }
 
@@ -283,23 +317,65 @@ public partial class MainWindow : Window
             else if (WindowState != WindowState.Minimized)
                 ShowInTaskbar = true;
         }
-        else if ((change.Property == WidthProperty || change.Property == HeightProperty) &&
-                 ViewModel is not null &&
-                 WindowState == WindowState.Normal &&
-                 !ViewModel.IsTinyFootprintMode)
+    }
+
+    private void RestoreTables()
+    {
+        if (ViewModel?.Settings is not { } settings) return;
+        LayoutPersistence.RestoreGrid(ApplicationsGrid, settings.ApplicationsTable);
+        LayoutPersistence.RestoreGrid(ProcessesGrid, settings.ProcessesTable);
+        LayoutPersistence.RestoreGrid(ServicesGrid, settings.ServicesTable);
+        LayoutPersistence.RestoreGrid(NetworkingGrid, settings.NetworkTable);
+    }
+
+    private void CaptureTables()
+    {
+        if (_resetting || ViewModel is not { } vm) return;
+        var settings = vm.Settings;
+        LayoutPersistence.CaptureGrid(ApplicationsGrid, settings.ApplicationsTable, true);
+        LayoutPersistence.CaptureGrid(ServicesGrid, settings.ServicesTable, true);
+        LayoutPersistence.CaptureGrid(ProcessesGrid, settings.ProcessesTable);
+        LayoutPersistence.CaptureGrid(NetworkingGrid, settings.NetworkTable);
+        SyncColumnOrder(ProcessesGrid, settings.VisibleProcessColumns);
+        SyncColumnOrder(NetworkingGrid, settings.VisibleNetworkColumns);
+        vm.ScheduleSave();
+    }
+
+    private void ResetLayout()
+    {
+        if (ViewModel is not { } vm) return;
+        _resetting = true;
+        _openResMon?.Close();
+        vm.Settings.ResourceTable = new();
+        vm.Settings.ResourceMonitor = new() { WindowWidth = 740, WindowHeight = 520 };
+        LayoutPersistence.RestoreWindow(this, vm.Settings);
+        foreach (var grid in new[] { ApplicationsGrid, ServicesGrid, ProcessesGrid, NetworkingGrid })
         {
-            ViewModel.Settings.WindowWidth = Width;
-            ViewModel.Settings.WindowHeight = Height;
+            grid.CollectionView?.SortDescriptions.Clear();
+            for (int i = 0; i < grid.Columns.Count; i++)
+            {
+                var column = grid.Columns[i];
+                if (_initialWidths.TryGetValue(column, out var width))
+                {
+                    column.Width = width;
+                    column.DisplayIndex = i;
+                }
+            }
         }
+        ProcessesGrid.Columns.Clear();
+        NetworkingGrid.Columns.Clear();
+        _resetting = false;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        this.tableScrollStabilizer.Dispose();
-        ViewModel?.SetTableScrollInteraction(false);
-        ViewModel?.SaveSettings();
-        _openResMon?.Close();
         base.OnClosing(e);
+        if (e.Cancel) return;
+        tableScrollStabilizer.Dispose();
+        ViewModel?.SetTableScrollInteraction(false);
+        CaptureTables();
+        _openResMon?.SaveLayout();
+        ViewModel?.SaveSettings();
     }
 
     public void RestoreFromTray()
@@ -362,7 +438,7 @@ public partial class MainWindow : Window
             view.Refresh();
     }
 
-    private void RefreshProcessNetworkSort()
+    private void RefreshProcessMetricSort()
     {
         if (ProcessesGrid.CollectionView is not { SortDescriptions.Count: > 0 } view)
             return;
@@ -370,6 +446,7 @@ public partial class MainWindow : Window
         foreach (var sort in view.SortDescriptions.OfType<DataGridComparerSortDescription>())
         {
             if (ProcessesGrid.Columns.Any(column => column.Tag is ProcessColumnId.NetworkSend or ProcessColumnId.NetworkReceive
+                or ProcessColumnId.CpuUsage or ProcessColumnId.GpuUsage
                 && ReferenceEquals(column.CustomSortComparer, sort.SourceComparer)))
             {
                 view.Refresh();
@@ -379,11 +456,20 @@ public partial class MainWindow : Window
     }
 
     public void RebuildProcessColumns()
-        => BuildDynamicColumns(ProcessesGrid, CoreColumns.ProcessColumns, ViewModel?.Settings.VisibleProcessColumns,
-            ProcessTooltip);
+    {
+        if (ViewModel?.Settings is not { } settings) return;
+        var layout = settings.ProcessesTable;
+        if (!_resetting && ProcessesGrid.Columns.Count > 0)
+            LayoutPersistence.CaptureGrid(ProcessesGrid, layout);
+        BuildDynamicColumns(ProcessesGrid, CoreColumns.ProcessColumns, settings.VisibleProcessColumns, ProcessTooltip);
+        if (IsVisible && !_resetting) LayoutPersistence.RestoreGrid(ProcessesGrid, layout);
+    }
 
     private static string ProcessTooltip(ProcessColumnId column, ProcessSnapshot row)
     {
+        if (column == ProcessColumnId.GpuUsage && row.GpuUsagePercent is null)
+            return string.Format(Localizer.Instance["Proc_AcceleratorUnavailable"], "GPU");
+
         if ((column == ProcessColumnId.NetworkSend && row.NetworkSendBytesPerSecond is null)
             || (column == ProcessColumnId.NetworkReceive && row.NetworkReceiveBytesPerSecond is null))
         {
@@ -401,8 +487,15 @@ public partial class MainWindow : Window
     }
 
     public void RebuildNetworkColumns()
-        => BuildDynamicColumns(NetworkingGrid, CoreColumns.NetworkColumns, ViewModel?.Settings.VisibleNetworkColumns,
+    {
+        if (ViewModel?.Settings is not { } settings) return;
+        var layout = settings.NetworkTable;
+        if (!_resetting && NetworkingGrid.Columns.Count > 0)
+            LayoutPersistence.CaptureGrid(NetworkingGrid, layout);
+        BuildDynamicColumns(NetworkingGrid, CoreColumns.NetworkColumns, settings.VisibleNetworkColumns,
             (_, row) => $"{row.AdapterName} — {row.AdapterDescription}");
+        if (IsVisible && !_resetting) LayoutPersistence.RestoreGrid(NetworkingGrid, layout);
+    }
 
     private static void BuildDynamicColumns<TId, TRow>(
         DataGrid grid,
@@ -412,6 +505,7 @@ public partial class MainWindow : Window
         where TId : struct, Enum
         where TRow : class
     {
+        grid.CollectionView?.SortDescriptions.Clear();
         grid.Columns.Clear();
         if (visibleIds is null) return;
 
@@ -446,16 +540,14 @@ public partial class MainWindow : Window
     private static void SyncColumnOrder<TId>(DataGrid grid, List<TId>? visibleIds) where TId : struct, Enum
     {
         if (visibleIds is null) return;
-        var ordered = grid.Columns
-            .OrderBy(c => c.DisplayIndex)
-            .Select(c => c.Tag)
-            .OfType<TId>()
-            .ToList();
-        if (ordered.Count == visibleIds.Count)
-        {
-            visibleIds.Clear();
-            visibleIds.AddRange(ordered);
-        }
+        var ordered = grid.Columns.OrderBy(c => c.DisplayIndex).Select(c => c.Tag).OfType<TId>().ToArray();
+        // Keep the preference for unavailable hardware without rendering its column.
+        var present = ordered.ToHashSet();
+        if (visibleIds.Count(present.Contains) != ordered.Length) return;
+        int next = 0;
+        for (int i = 0; i < visibleIds.Count; i++)
+            if (present.Contains(visibleIds[i]))
+                visibleIds[i] = ordered[next++];
     }
 
     private Task<bool> HandleConfirmAsync(string title, string body)
@@ -470,6 +562,7 @@ public partial class MainWindow : Window
     private async Task HandleSelectColumnsAsync()
     {
         if (ViewModel is null) return;
+        CaptureTables();
         bool changed = false;
         if (ViewModel.IsProcessesTab)
             changed = await TaskManagerDialogs.ShowSelectColumnsDialogAsync(this, CoreColumns.ProcessColumns, ViewModel.Settings.VisibleProcessColumns);
@@ -498,6 +591,7 @@ public partial class MainWindow : Window
             return Task.CompletedTask;
         }
         _openResMon = new ResourceMonitorWindow(ViewModel);
+        _openResMon.Closed += (_, _) => _openResMon = null;
         _openResMon.Show(this);
         return Task.CompletedTask;
     }

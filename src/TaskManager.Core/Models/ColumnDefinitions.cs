@@ -16,6 +16,8 @@ public sealed record ColumnDescriptor<TId, TRow>(
 
 public static class ColumnDefinitions
 {
+    private static string FormatLoad(double? value) => value.HasValue ? $"{value.Value:0.#}%" : "—";
+
     public static string FormatMemoryKb(long bytes, Localizer loc)
     {
         var kb = bytes / 1024;
@@ -104,12 +106,12 @@ public static class ColumnDefinitions
             (p, _) => p.TreeDisplayImageName, p => p.DisplayImageName),
         new(ProcessColumnId.Pid, "PCol_2", false, false, true, 120,
             (p, _) => p.Pid.ToString(CultureInfo.InvariantCulture), p => p.Pid),
-        new(ProcessColumnId.UserName, "PCol_3", false, true, false, 150,
-            (p, _) => p.UserName, p => p.UserName),
         new(ProcessColumnId.SessionId, "PCol_4", false, false, true, 105,
             (p, _) => p.SessionId.ToString(CultureInfo.InvariantCulture), p => p.SessionId),
         new(ProcessColumnId.CpuUsage, "PCol_5", false, true, true, 78,
-            (p, _) => p.CpuUsageRounded.ToString("D2", CultureInfo.InvariantCulture), p => p.CpuUsagePercent),
+            (p, _) => $"{p.CpuUsageRounded}%", p => p.CpuUsagePercent),
+        new(ProcessColumnId.GpuUsage, "PCol_GPU", false, true, true, 78,
+            (p, _) => FormatLoad(p.GpuUsagePercent), p => p.GpuUsagePercent ?? -1),
         new(ProcessColumnId.CpuTime, "PCol_6", false, false, true, 105,
             (p, _) => FormatCpuTime(p.CpuTime), p => p.CpuTime),
         new(ProcessColumnId.WorkingSet, "PCol_7", false, false, true, 165,
@@ -124,6 +126,8 @@ public static class ColumnDefinitions
             (p, l) => FormatRatePerSec(p.NetworkSendBytesPerSecond, l), p => p.NetworkSendBytesPerSecond ?? -1),
         new(ProcessColumnId.NetworkReceive, "PCol_NetworkReceive", false, true, true, 100,
             (p, l) => FormatRatePerSec(p.NetworkReceiveBytesPerSecond, l), p => p.NetworkReceiveBytesPerSecond ?? -1),
+        new(ProcessColumnId.UserName, "PCol_3", false, true, false, 150,
+            (p, _) => p.UserName, p => p.UserName),
         new(ProcessColumnId.CommitSize, "PCol_11", false, false, true, 175,
             (p, l) => FormatMemoryKb(p.CommitSizeBytes, l), p => p.CommitSizeBytes),
         new(ProcessColumnId.PagedPool, "PCol_12", false, false, true, 175,
