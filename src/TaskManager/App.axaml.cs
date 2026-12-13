@@ -2,12 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using TaskManager.Services;
 using TaskManager.ViewModels;
 using TaskManager.Views;
 using TaskManager.Core.Localization;
+using TaskManager.Core.Models;
 using TaskManager.Core.Services;
 
 namespace TaskManager;
@@ -20,17 +20,9 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        Resources["TaskManagerIcon"] = LoadIcon("TaskManager-256.png");
 #if DEBUG
         this.AttachDeveloperTools();
 #endif
-    }
-
-    private static WindowIcon LoadIcon(string fileName)
-    {
-        using var stream = AssetLoader.Open(new Uri($"avares://TaskManager/Assets/Icons/{fileName}"));
-        using var bitmap = new Bitmap(stream);
-        return new WindowIcon(bitmap);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -57,9 +49,33 @@ public partial class App : Application
             desktop.MainWindow = mainWindow;
 
             SetupSystemTray(mainWindow, _mainVm, desktop);
+            var icons = new DesktopIcons(this, _trayIcon);
+
+            // The system bar can have the opposite theme to the TaskManager window.
+            void RefreshIcons()
+            {
+                bool dark = OperatingSystem.IsWindows()
+                    ? WindowsTrayTheme.IsDark()
+                    : PlatformSettings?.GetColorValues().ThemeVariant == PlatformThemeVariant.Dark;
+                icons.Apply(_mainVm.IconDesign, dark);
+            }
+
+            void OnColorsChanged(object? sender, PlatformColorValues values) => RefreshIcons();
+            _mainVm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainWindowViewModel.IconDesign)) RefreshIcons();
+            };
+            if (OperatingSystem.IsWindows())
+                WindowsTrayTheme.Watch(mainWindow, RefreshIcons);
+            if (PlatformSettings is not null)
+                PlatformSettings.ColorValuesChanged += OnColorsChanged;
+            RefreshIcons();
+            if (_trayIcon is not null) _trayIcon.IsVisible = true;
 
             desktop.Exit += (_, _) =>
             {
+                if (PlatformSettings is not null)
+                    PlatformSettings.ColorValuesChanged -= OnColorsChanged;
                 if (_trayIcon is not null)
                     _trayIcon.IsVisible = false;
                 _mainVm?.Dispose();
@@ -67,6 +83,10 @@ public partial class App : Application
             };
 
             _ = _mainVm.RefreshSnapshotAsync(forceEvenIfFrozen: true);
+        }
+        else
+        {
+            new DesktopIcons(this, null).Apply(IconDesign.Pulse, dark: false);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -109,11 +129,12 @@ public partial class App : Application
 
             _trayIcon = new TrayIcon
             {
-                Icon = LoadIcon("TaskManager-32.png"),
                 ToolTipText = vm.WindowTitle,
                 Menu = menu,
-                IsVisible = true
+                IsVisible = false
             };
+            if (OperatingSystem.IsMacOS())
+                MacOSProperties.SetIsTemplateIcon(_trayIcon, true);
             _trayIcon.Clicked += (_, _) => mainWindow.RestoreFromTray();
 
             TrayIcon.SetIcons(this, [_trayIcon]);

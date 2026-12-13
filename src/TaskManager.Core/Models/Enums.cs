@@ -6,6 +6,15 @@ public enum AppLanguage
     English = 1
 }
 
+public enum IconDesign
+{
+    Pulse,
+    Orbit,
+    Peaks,
+    Gauge,
+    Layers
+}
+
 public enum UpdateSpeed
 {
     High = 0,      // 500 ms (2 Hz)
