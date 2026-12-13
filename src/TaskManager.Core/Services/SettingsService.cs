@@ -34,6 +34,8 @@ public sealed class TaskManagerSettings : WindowPlacement
     public bool ShowAllUsersProcesses { get; set; } = false;
     public bool ShowProcessesAsTree { get; set; } = false;
     public bool IsDarkMode { get; set; } = false;
+    [JsonConverter(typeof(IconDesignConverter))]
+    public IconDesign IconDesign { get; set; } = IconDesign.Pulse;
     public int SchemaVersion { get; set; } = 0;
 
     public bool CpuHistoryPerCore { get; set; } = true;
@@ -245,6 +247,24 @@ public sealed class SettingsService
         Save(fresh);
         return fresh;
     }
+}
+
+// A design introduced by a newer build must not discard the user's other settings.
+internal sealed class IconDesignConverter : JsonConverter<IconDesign>
+{
+    public override IconDesign Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String &&
+            Enum.TryParse<IconDesign>(reader.GetString(), ignoreCase: true, out var design) &&
+            Enum.IsDefined(design))
+            return design;
+
+        reader.Skip();
+        return IconDesign.Pulse;
+    }
+
+    public override void Write(Utf8JsonWriter writer, IconDesign value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.ToString());
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]

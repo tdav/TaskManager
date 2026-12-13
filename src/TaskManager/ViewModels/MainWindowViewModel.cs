@@ -108,6 +108,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsLightMode => !IsDarkMode;
 
+    public IconDesign IconDesign
+    {
+        get => _settings.IconDesign;
+        set
+        {
+            if (value == _settings.IconDesign || !Enum.IsDefined(value)) return;
+            _settings.IconDesign = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSpeedHigh))]
     [NotifyPropertyChangedFor(nameof(IsSpeedNormal))]
@@ -1262,6 +1274,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UxPlusEnabled = fresh.UxPlusEnabled;
         ShowProcessesAsTree = fresh.ShowProcessesAsTree;
         IsDarkMode = fresh.IsDarkMode;
+        IconDesign = fresh.IconDesign;
         _settings.VisibleProcessColumns = fresh.VisibleProcessColumns;
         _settings.VisibleNetworkColumns = fresh.VisibleNetworkColumns;
         _settings.VisibleUserColumns = fresh.VisibleUserColumns;

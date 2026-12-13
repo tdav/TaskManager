@@ -4,6 +4,7 @@
         xmlns:ctrl="using:TaskManager.Controls"
         xmlns:loc="using:TaskManager.Core.Localization"
         xmlns:models="using:TaskManager.Core.Models"
+        xmlns:converters="using:Avalonia.Controls.Converters"
         x:Class="TaskManager.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
@@ -150,6 +151,46 @@
                               IsChecked="{Binding IsDarkMode, Mode=OneWay}"
                               Command="{Binding SetThemeCommand}"
                               CommandParameter="dark" />
+                </MenuItem>
+                <MenuItem x:Name="MenuIconDesign" Header="{Binding [Menu_View_Icon], Source={x:Static loc:Localizer.Instance}}">
+                    <MenuItem.Resources>
+                        <converters:EnumToBoolConverter x:Key="IconSelected" />
+                    </MenuItem.Resources>
+                    <MenuItem Header="{Binding [Menu_View_Icon_Pulse], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IconDesign, Mode=TwoWay, Converter={StaticResource IconSelected}, ConverterParameter={x:Static models:IconDesign.Pulse}}">
+                        <MenuItem.Icon>
+                            <Image Source="{DynamicResource IconPreviewPulse}" Width="20" Height="20" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{Binding [Menu_View_Icon_Orbit], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IconDesign, Mode=TwoWay, Converter={StaticResource IconSelected}, ConverterParameter={x:Static models:IconDesign.Orbit}}">
+                        <MenuItem.Icon>
+                            <Image Source="{DynamicResource IconPreviewOrbit}" Width="20" Height="20" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{Binding [Menu_View_Icon_Peaks], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IconDesign, Mode=TwoWay, Converter={StaticResource IconSelected}, ConverterParameter={x:Static models:IconDesign.Peaks}}">
+                        <MenuItem.Icon>
+                            <Image Source="{DynamicResource IconPreviewPeaks}" Width="20" Height="20" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{Binding [Menu_View_Icon_Gauge], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IconDesign, Mode=TwoWay, Converter={StaticResource IconSelected}, ConverterParameter={x:Static models:IconDesign.Gauge}}">
+                        <MenuItem.Icon>
+                            <Image Source="{DynamicResource IconPreviewGauge}" Width="20" Height="20" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{Binding [Menu_View_Icon_Layers], Source={x:Static loc:Localizer.Instance}}"
+                              ToggleType="Radio"
+                              IsChecked="{Binding IconDesign, Mode=TwoWay, Converter={StaticResource IconSelected}, ConverterParameter={x:Static models:IconDesign.Layers}}">
+                        <MenuItem.Icon>
+                            <Image Source="{DynamicResource IconPreviewLayers}" Width="20" Height="20" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </MenuItem.Icon>
+                    </MenuItem>
                 </MenuItem>
                 <MenuItem Header="{Binding [Menu_View_Language], Source={x:Static loc:Localizer.Instance}}">
                     <MenuItem Header="Русский" Command="{Binding SetLanguageCommand}" CommandParameter="ru" />

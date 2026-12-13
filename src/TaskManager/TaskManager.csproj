@@ -29,7 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets/Icons/TaskManager-32.png;Assets/Icons/TaskManager-256.png" />
+    <AvaloniaResource Include="Assets/Icons/**/*.png" Exclude="Assets/Icons/TaskManager-256.png" />
+    <InternalsVisibleTo Include="TaskManager.Tests" />
   </ItemGroup>
 
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-'))">
